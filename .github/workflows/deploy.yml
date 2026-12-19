@@ -24,10 +24,14 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      # The practice board only; the API is hosted separately (see render.yaml).
+      # The API is hosted separately (see render.yaml).
       - run: npm run build -w @ct/web
         env:
           VITE_BASE: /${{ github.event.repository.name }}/
+          # Clerk publishable keys are public. Override with a repository variable for production.
+          VITE_CLERK_PUBLISHABLE_KEY: ${{ vars.VITE_CLERK_PUBLISHABLE_KEY || 'pk_test_Zmlyc3QtbmFyd2hhbC02MTkxLmNsZXJrLmFjY291bnRzLmRldiQ' }}
+          # Set the repository variable VITE_API_URL once the API is hosted.
+          VITE_API_URL: ${{ vars.VITE_API_URL }}
       # Serve the app for deep links like /profile.
       - run: cp apps/web/dist/index.html apps/web/dist/404.html
       - uses: actions/configure-pages@v6

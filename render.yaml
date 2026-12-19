@@ -27,8 +27,9 @@ services:
         sync: false
       - key: CLERK_SECRET_KEY
         sync: false
+      # Publishable keys are public. The secret key must be set in the Render dashboard.
       - key: CLERK_PUBLISHABLE_KEY
-        sync: false
+        value: pk_test_Zmlyc3QtbmFyd2hhbC02MTkxLmNsZXJrLmFjY291bnRzLmRldiQ
 
   - type: worker
     name: chess-workers
@@ -60,7 +61,7 @@ services:
       - key: VITE_API_URL
         sync: false
       - key: VITE_CLERK_PUBLISHABLE_KEY
-        sync: false
+        value: pk_test_Zmlyc3QtbmFyd2hhbC02MTkxLmNsZXJrLmFjY291bnRzLmRldiQ
 
   - type: keyvalue
     name: chess-redis
