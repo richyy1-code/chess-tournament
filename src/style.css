@@ -22,3 +22,14 @@ button:hover { background: #45413c; }
 .promo-box p { margin: 0 8px 0 0; }
 .promo-choice { width: 64px; height: 64px; padding: 4px; position: relative; }
 .promo-box .promo-choice piece { position: absolute; inset: 4px; width: auto; height: auto; transform: none; background-size: cover; display: block; }
+.mode { margin: 0; color: #b9b5ae; font-size: .95rem; }
+.net { margin: 0; color: #d9c27a; min-height: 1.2em; }
+.net:empty { display: none; }
+.invite { display: flex; flex-direction: column; gap: 6px; background: #2a2825; padding: 10px; border-radius: 6px; }
+.invite[hidden] { display: none; }
+.invite label { font-size: .9rem; }
+.invite-row { display: flex; gap: 6px; }
+.invite-row input { flex: 1; min-width: 0; font: inherit; font-size: .85rem; padding: 6px; border-radius: 6px; border: 1px solid #555; background: #1f1d1a; color: inherit; }
+button:disabled { opacity: .45; cursor: default; }
+.moves[hidden] { display: none; }
+[hidden] { display: none !important; }

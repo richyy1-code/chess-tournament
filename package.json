@@ -16,7 +16,8 @@
   },
   "dependencies": {
     "chess.js": "^1.4.0",
-    "chessground": "^9.2.1"
+    "chessground": "^9.2.1",
+    "peerjs": "^1.5.5"
   },
   "license": "GPL-3.0-or-later"
 }
