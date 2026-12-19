@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { canStart, defaultLeagueRounds, qualifierCount, pointsFor } from './index.ts';
+import { canStart, defaultLeagueRounds, qualifierCount, pointsFor } from './rules.ts';
 
 describe('tournament rules', () => {
   it('needs four participants to start', () => {

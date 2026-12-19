@@ -60,7 +60,13 @@ Q = max(4, 2^⌈log₂(⌈N/4⌉)⌉), where N is the locked participant count.
 |---|---|---|---|---|---|---|---|
 | Q | 4 | 4 | 8 | 8 | 16 | 16 | 32 |
 
-The highest-ranked players qualify. League tiebreaks settle equal scores.
+The highest-ranked players qualify. League tiebreaks settle equal scores, in this order (our choice; the spec leaves it open):
+
+1. Points
+2. Buchholz (sum of opponents' points; byes add nothing)
+3. Sonneborn-Berger (points of beaten opponents plus half the points of drawn opponents)
+4. Number of wins
+5. Rating
 
 ## Knockout
 
@@ -70,7 +76,9 @@ Each matchup has three 15+0 games:
 2. Game 2: player B is White.
 3. Game 3: colours are assigned at random.
 
-A 1.5 to 1.5 aggregate goes to **Armageddon**: White 5+0, Black 4+0, and Black advances on a draw. The knockout continues until one champion remains.
+A 1.5 to 1.5 aggregate goes to **Armageddon**: White 5+0, Black 4+0, and Black advances on a draw. The player who had Black in game 3 takes White in Armageddon (our choice; the spec leaves it open). A matchup ends early once a player reaches 2 points.
+
+Bracket seeding is standard: 1 v Q, 2 v Q−1 and so on, placed so seeds 1 and 2 can only meet in the final. The higher seed is player A. The knockout continues until one champion remains.
 
 ## Scheduling
 
