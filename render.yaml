@@ -27,6 +27,9 @@ services:
       # The GitHub Pages site. Add more origins comma-separated (e.g. a custom domain).
       - key: CORS_ORIGIN
         value: https://richyy1-code.github.io
+      # Your sign-in email(s), comma-separated: they become admins when they sign in.
+      - key: ADMIN_EMAILS
+        sync: false
       # Set in the Render dashboard (Clerk > API keys). Never commit it.
       - key: CLERK_SECRET_KEY
         sync: false

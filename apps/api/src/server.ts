@@ -6,12 +6,13 @@ import { corsOrigins, loadEnv } from './env.ts';
 import { createSocketServer, roomFor, type IO } from './sockets/index.ts';
 import { GameHub } from './modules/games/hub.ts';
 import { TournamentRunner } from './modules/runner/runner.ts';
-import { ensureUser } from './modules/users/users.service.ts';
+import { ensureUser, parseAdminEmails } from './modules/users/users.service.ts';
 import { disabledAuth } from './middleware/auth.ts';
 import { clerkAuth } from './middleware/clerk.ts';
 import { devAuth } from './middleware/dev-auth.ts';
 
 const env = loadEnv();
+const admins = parseAdminEmails(env.ADMIN_EMAILS);
 const { db, pool } = createDb(env.DATABASE_URL);
 const redis = env.REDIS_URL ? new Redis(env.REDIS_URL, { lazyConnect: true, maxRetriesPerRequest: 1 }) : null;
 redis?.on('error', () => {}); // surfaced through /api/health instead of crashing
@@ -28,6 +29,7 @@ const hub = new GameHub(db, {
 });
 runner = new TournamentRunner(db, hub);
 const app = createApp({
+  admins,
   corsOrigins: origins,
   db,
   auth,
@@ -49,7 +51,7 @@ const http = createServer(app);
 io = createSocketServer(http, {
   corsOrigins: origins,
   auth,
-  resolve: (authId) => ensureUser(db, authId, () => auth.profile(authId)),
+  resolve: (authId) => ensureUser(db, authId, () => auth.profile(authId), { admins }),
   hub,
 });
 

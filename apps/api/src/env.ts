@@ -13,6 +13,8 @@ const schema = z.object({
   /** Clerk keys (dashboard > API keys). Without them sign-in is disabled. */
   CLERK_SECRET_KEY: optional(z.string().startsWith('sk_')),
   CLERK_PUBLISHABLE_KEY: optional(z.string().startsWith('pk_')),
+  /** Comma-separated emails that are made admins when they sign in (bootstrap the first admin). */
+  ADMIN_EMAILS: optional(z.string()),
   /** Development only: accept "Bearer dev:<name>" instead of Clerk. */
   DEV_AUTH: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
 }).refine((e) => !(e.DEV_AUTH && e.NODE_ENV === 'production'), {

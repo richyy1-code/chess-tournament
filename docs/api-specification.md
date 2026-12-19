@@ -64,6 +64,8 @@ npm run admin:grant -w @ct/api -- --email someone@example.com --reason "..." --a
 npm run admin:grant -w @ct/api -- --email someone@example.com --reason "..." --revoke
 ```
 
+On a host without a shell (such as Render's free plan), set `ADMIN_EMAILS` on the API to a comma-separated list of sign-in emails. A listed user becomes an admin on their next request, and the grant is audited as `admin.grant`. Removing an email from the list doesn't revoke the role; use `--revoke` for that.
+
 
 ## Tournaments
 
