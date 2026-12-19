@@ -45,7 +45,7 @@ test('admin creates a tournament, players register, conflicts are rejected', asy
   await page.getByRole('link', { name: new RegExp(`Morning ${run}`) }).click();
   await expect(page.getByText('League round 1')).toBeVisible();
   await page.getByRole('button', { name: 'Register' }).click();
-  await expect(page.getByText("You're registered.")).toBeVisible();
+  await expect(page.getByText('Registered', { exact: true })).toBeVisible();
   await expect(page.getByRole('listitem').filter({ hasText: `player_${run}` })).toBeVisible();
 
   // ...and is turned away from one that overlaps.
@@ -56,5 +56,5 @@ test('admin creates a tournament, players register, conflicts are rejected', asy
 
   // Players can't reach the admin dashboard.
   await page.goto('/admin');
-  await expect(page.getByText('Administrators only.')).toBeVisible();
+  await expect(page.getByText('Admins only.')).toBeVisible();
 });

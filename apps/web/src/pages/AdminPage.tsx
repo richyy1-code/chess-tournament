@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { ApiError, api } from '../lib/api.ts';
-import { btn, btnPrimary, input } from '../components/ui.ts';
+import { btnDanger, btnPrimary, input, label } from '../components/ui.ts';
+import { StatusChip } from '../features/tournaments/StatusChip.tsx';
 import { useSession } from '../features/authentication/auth.tsx';
-import { STATUS_LABEL, type TournamentSummary } from '../features/tournaments/types.ts';
+import { type TournamentSummary } from '../features/tournaments/types.ts';
 import { useTimeFormat } from '../features/tournaments/time.ts';
 
 type Action = 'open' | 'close' | 'cancel';
@@ -52,7 +53,7 @@ export function AdminPage() {
     if (s.me?.role === 'admin') load();
   }, [s.me?.role, load]);
 
-  if (s.me?.role !== 'admin') return <p className="py-8 text-stone-400">Administrators only.</p>;
+  if (s.me?.role !== 'admin') return <p className="py-16 text-center text-zinc-400">Admins only.</p>;
 
   async function create(e: FormEvent) {
     e.preventDefault();
@@ -121,48 +122,47 @@ export function AdminPage() {
   }
 
   return (
-    <div className="grid gap-10 py-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-      <div className="flex flex-col gap-10">
-      <form onSubmit={create} className="flex flex-col gap-3">
-        <h2 className="text-2xl font-semibold">New tournament</h2>
-        <label className="flex flex-col gap-1"><span className="text-sm">Name</span>
+    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]">
+      <div className="flex flex-col gap-6">
+      <form onSubmit={create} className="card flex flex-col gap-4 p-5">
+        <h2 className="text-xl font-semibold tracking-tight">New tournament</h2>
+        <label className={label}><span>Name</span>
           <input id="t-name" className={input} required minLength={3} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
         </label>
-        <label className="flex flex-col gap-1"><span className="text-sm">Description</span>
+        <label className={label}><span>Description</span>
           <textarea id="t-desc" className={input} rows={2} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
         </label>
-        <label className="flex flex-col gap-1"><span className="text-sm">Starts (your local time)</span>
+        <label className={label}><span>Starts</span>
           <input id="t-start" type="datetime-local" className={input} required value={form.startsAt} onChange={(e) => setForm({ ...form, startsAt: e.target.value })} />
         </label>
-        <label className="flex flex-col gap-1"><span className="text-sm">Registration closes</span>
+        <label className={label}><span>Registration closes</span>
           <input id="t-close" type="datetime-local" className={input} required value={form.registrationClosesAt} onChange={(e) => setForm({ ...form, registrationClosesAt: e.target.value })} />
         </label>
         <div className="grid grid-cols-2 gap-3">
-          <label className="flex flex-col gap-1"><span className="text-sm">Max players</span>
+          <label className={label}><span>Max players</span>
             <input id="t-max" type="number" min={4} max={1024} className={input} value={form.maxParticipants} onChange={(e) => setForm({ ...form, maxParticipants: Number(e.target.value) })} />
           </label>
-          <label className="flex flex-col gap-1"><span className="text-sm">League rounds</span>
+          <label className={label}><span>League rounds</span>
             <input id="t-rounds" type="number" min={1} max={12} placeholder="Auto" className={input} value={form.leagueRounds} onChange={(e) => setForm({ ...form, leagueRounds: e.target.value })} />
           </label>
         </div>
         <button className={btnPrimary} disabled={busy}>Create draft</button>
-        {msg && <p role="status" className={msg.ok ? 'text-emerald-400' : 'text-red-400'}>{msg.text}</p>}
+        {msg && <p role="status" className={msg.ok ? 'text-emerald-300' : 'text-rose-300'}>{msg.text}</p>}
       </form>
-      <form onSubmit={startFriendly} className="flex flex-col gap-3">
-        <h2 className="text-xl font-semibold">Start a test game</h2>
-        <p className="text-sm text-stone-400">Starts a game right away between two players who have signed in before. Tournament games will start on schedule once the scheduler is built.</p>
+      <form onSubmit={startFriendly} className="card flex flex-col gap-4 p-5">
+        <h2 className="text-xl font-semibold tracking-tight">Test game</h2>
         <div className="grid grid-cols-2 gap-3">
-          <label className="flex flex-col gap-1"><span className="text-sm">White (username)</span>
+          <label className={label}><span>White (username)</span>
             <input id="f-white" className={input} required value={friendly.white} onChange={(e) => setFriendly({ ...friendly, white: e.target.value.trim() })} />
           </label>
-          <label className="flex flex-col gap-1"><span className="text-sm">Black (username)</span>
+          <label className={label}><span>Black (username)</span>
             <input id="f-black" className={input} required value={friendly.black} onChange={(e) => setFriendly({ ...friendly, black: e.target.value.trim() })} />
           </label>
         </div>
-        <label className="flex flex-col gap-1"><span className="text-sm">Minutes per side</span>
+        <label className={label}><span>Minutes per side</span>
           <input id="f-min" type="number" min={1} max={60} className={input} value={friendly.minutes} onChange={(e) => setFriendly({ ...friendly, minutes: Number(e.target.value) })} />
         </label>
-        <label className="flex flex-col gap-1"><span className="text-sm">Reason</span>
+        <label className={label}><span>Reason</span>
           <input id="f-reason" className={input} required minLength={3} value={friendly.reason} onChange={(e) => setFriendly({ ...friendly, reason: e.target.value })} />
         </label>
         <button className={btnPrimary} disabled={busy}>Start game</button>
@@ -170,32 +170,32 @@ export function AdminPage() {
       </div>
 
       <section>
-        <h2 className="text-2xl font-semibold">All tournaments</h2>
-        <p className="text-sm text-stone-400">Every action needs a reason, which is saved in the audit log.</p>
-        <ul className="mt-4 grid gap-3">
-          {list.map((t) => (
-            <li key={t.id} className="rounded-lg bg-stone-800 p-4">
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <Link to={`/tournaments/${t.id}`} className="font-semibold hover:underline">{t.name}</Link>
-                <span className="text-sm text-stone-300">{STATUS_LABEL[t.status]} · {t.registered}/{t.maxParticipants} · {fmt.dateTime(t.startsAt)}</span>
+        <h1 className="text-4xl font-semibold tracking-tight"><span className="text-gradient">Admin</span></h1>
+        <ul className="stagger mt-6 grid gap-3">
+          {list.map((t, i) => (
+            <li key={t.id} style={{ '--i': i } as React.CSSProperties} className="card p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Link to={`/tournaments/${t.id}`} className="font-semibold hover:text-fuchsia-200">{t.name}</Link>
+                <StatusChip status={t.status} />
               </div>
+              <p className="mt-1 text-sm text-zinc-400">{t.registered}/{t.maxParticipants} players · {fmt.dateTime(t.startsAt)}</p>
               {ACTIONS[t.status] && (
                 <div className="mt-3 flex flex-wrap gap-2">
                   <input
                     aria-label={`Reason for ${t.name}`}
-                    placeholder="Reason"
+                    placeholder="Reason (audit log)"
                     className={`${input} max-w-xs flex-1`}
                     value={reason[t.id] ?? ''}
                     onChange={(e) => setReason((x) => ({ ...x, [t.id]: e.target.value }))}
                   />
                   {ACTIONS[t.status].map((a) => (
-                    <button key={a} className={a === 'cancel' ? btn : btnPrimary} disabled={busy} onClick={() => run(t.id, a)}>{ACTION_LABEL[a]}</button>
+                    <button key={a} className={a === 'cancel' ? btnDanger : btnPrimary} disabled={busy} onClick={() => run(t.id, a)}>{ACTION_LABEL[a]}</button>
                   ))}
                 </div>
               )}
             </li>
           ))}
-          {list.length === 0 && <li className="text-stone-400">None yet.</li>}
+          {list.length === 0 && <li className="text-zinc-400">None yet.</li>}
         </ul>
       </section>
     </div>

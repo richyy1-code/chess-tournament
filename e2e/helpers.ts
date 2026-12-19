@@ -23,6 +23,9 @@ export async function makeAdmin(username: string) {
 /** Click-move on a chessground board (works for either orientation). */
 export async function move(page: Page, from: string, to: string) {
   const board = page.locator('cg-board');
+  // Let page-entrance animations settle so the board isn't measured mid-motion.
+  await page.waitForFunction(() =>
+    document.getAnimations().every((a) => a.playState !== 'running' || a.effect?.getTiming().iterations === Infinity));
   const box = (await board.boundingBox())!;
   const flipped = (await page.locator('.cg-wrap').getAttribute('class'))!.includes('orientation-black');
   const sq = box.width / 8;

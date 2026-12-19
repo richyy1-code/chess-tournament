@@ -4,13 +4,15 @@ import type { Key } from 'chessground/types';
 import { Board } from '../features/gameplay/Board.tsx';
 import { PromotionPicker } from '../features/gameplay/PromotionPicker.tsx';
 import { useLocalGame } from '../features/gameplay/useLocalGame.ts';
+import { FlipVertical2, RotateCcw, Undo2 } from 'lucide-react';
+import { btn } from '../components/ui.ts';
+import { useRubberBand } from '../components/motion.tsx';
 
-const btn =
-  'rounded-md border border-stone-600 bg-stone-800 px-3 py-2 text-sm hover:bg-stone-700 focus-visible:outline-2 focus-visible:outline-amber-400 disabled:opacity-40';
 
 export function PlayPage() {
   const g = useLocalGame();
   const [orientation, setOrientation] = useState<'white' | 'black'>('white');
+  const movesRef = useRubberBand<HTMLOListElement>();
 
   const config = useMemo<Config>(
     () => ({
@@ -31,22 +33,24 @@ export function PlayPage() {
   for (let i = 0; i < g.history.length; i += 2) rows.push(`${g.history[i]}  ${g.history[i + 1] ?? ''}`);
 
   return (
-    <div className="flex flex-wrap items-start justify-center gap-6 py-4">
-      <div className="relative w-[min(92vw,560px)]">
+    <div className="flex flex-wrap items-start justify-center gap-6">
+      <div className="relative w-[min(92vw,560px,calc(100dvh-8rem))] min-w-72">
         <Board config={config} />
         {g.pendingPromotion && <PromotionPicker color={g.turn} onPick={g.promote} />}
       </div>
-      <aside className="flex w-64 flex-col gap-3">
-        <p className="text-sm text-stone-400">Practice board: two players take turns on this screen.</p>
-        <p className="font-semibold" role="status">{g.status}</p>
-        <div className="flex flex-wrap gap-2">
-          <button className={btn} onClick={g.reset}>New game</button>
-          <button className={btn} onClick={g.undo} disabled={g.history.length === 0}>Undo</button>
-          <button className={btn} onClick={() => setOrientation((o) => (o === 'white' ? 'black' : 'white'))}>Flip board</button>
+      <aside className="flex w-full max-w-sm flex-col gap-3 lg:w-72">
+        <div className="card p-4">
+          <p className="text-xs uppercase tracking-wide text-zinc-400">Practice</p>
+          <p className="mt-1 text-xl font-semibold" role="status">{g.status}</p>
+        </div>
+        <div className="grid grid-cols-3 gap-2">
+          <button className={btn} onClick={g.reset} title="New game" aria-label="New game"><RotateCcw className="size-4" /></button>
+          <button className={btn} onClick={g.undo} disabled={g.history.length === 0} title="Undo" aria-label="Undo"><Undo2 className="size-4" /></button>
+          <button className={btn} onClick={() => setOrientation((o) => (o === 'white' ? 'black' : 'white'))} title="Flip board" aria-label="Flip board"><FlipVertical2 className="size-4" /></button>
         </div>
         {rows.length > 0 && (
-          <ol className="max-h-80 list-decimal overflow-y-auto rounded-md bg-stone-800 py-2 pl-9 font-mono text-sm">
-            {rows.map((r, i) => <li key={i} className="whitespace-pre">{r}</li>)}
+          <ol ref={movesRef} className="card max-h-80 list-decimal overflow-y-auto py-3 pl-10 pr-3 font-mono text-sm marker:text-zinc-500">
+            {rows.map((r, i) => <li key={i} className="whitespace-pre py-0.5">{r}</li>)}
           </ol>
         )}
       </aside>
