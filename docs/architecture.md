@@ -39,6 +39,18 @@ The server is authoritative. A move goes from the browser to the server, which c
 
 Each game record holds a unique id, two authenticated player ids, its tournament and round, the starting position, an ordered move history with timestamps, the result, the final FEN and a PGN. The `moves` primary key `(game_id, ply)` rejects duplicate submissions.
 
+## Tournament runner (milestones 5 and 6)
+
+`apps/api/src/modules/runner/runner.ts` moves every tournament forward with no admin steps. It runs on a 5-second loop and right after any game finishes. Each pass reads the database and does whatever is due, so passes are idempotent and safe after a restart:
+
+1. At the registration deadline it closes registration, drops surplus rounds and either starts the league or cancels the tournament (fewer than 4 players).
+2. In the league it publishes each Swiss round (pairings, byes and games scheduled at the round's session start). When every game of a round is over it rebuilds the standings.
+3. After the last league round it picks the qualifiers, releases the other players' reserved sessions and seeds the bracket.
+4. In the knockout it creates game 2 and game 3 of each match in their own sessions, adds an Armageddon game in the reserve slot when a match is tied 1.5–1.5, advances the winner, frees the loser's later sessions and seeds the next round. After the final it marks the tournament completed.
+5. Any scheduled game whose start time has passed is started on the game server, which starts both clocks. A player who never shows up loses on time.
+
+Games always start at their session time, even when the previous game finished early. Publishing a round and seeding the bracket take row locks, so a second API instance can't do them twice.
+
 ## Data
 
 Game records are the source of truth. `standings` is a cache rebuilt from verified results. See `packages/database/src/schema.ts` for the schema. Migrations live in `packages/database/migrations` and are generated with `npm run db:generate`.

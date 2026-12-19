@@ -72,7 +72,7 @@ npm run admin:grant -w @ct/api -- --email someone@example.com --reason "..." --r
 | Method | Path | Notes |
 |---|---|---|
 | GET | `/api/tournaments` | Non-draft tournaments: `{ id, name, status, startsAt, registrationClosesAt, maxParticipants, leagueRounds, registered, isRegistered }` |
-| GET | `/api/tournaments/:id` | Adds `description`, `settings`, `players [{id, username}]` and `schedule [{type, round, slot, startsAt, endsAt}]`. Drafts are visible to admins only |
+| GET | `/api/tournaments/:id` | Adds `description`, `settings`, `players [{id, username}]` and `schedule [{type, round, slot, startsAt, endsAt}]`, `standings [{playerId, username, points, gamesPlayed, hadBye, tiebreaks, rank, qualified}]` and `rounds [{type, round, completed, pairings [{id, board, whitePlayerId, blackPlayerId, status, winnerId, games [{id, gameNumber, kind, status, result, whitePlayerId, blackPlayerId, scheduledStart}]}]}]`. Drafts are visible to admins only |
 
 ### Players (signed in)
 

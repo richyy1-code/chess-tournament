@@ -11,6 +11,8 @@ const { games, moves } = schema;
 export interface HubEvents {
   /** Broadcast a new state to everyone watching the game. */
   publish(view: GameView): void;
+  /** Called once when a game ends (the tournament runner advances on it). */
+  finished?(view: GameView): void;
 }
 
 export class GameError extends Error {
@@ -328,6 +330,7 @@ export class GameHub {
     }).where(eq(games.id, l.row.id)).returning();
     l.row = row;
     const view = this.broadcast(l);
+    this.events.finished?.(view);
     // Keep finished games around briefly so late joiners see the result, then drop them.
     setTimeout(() => this.live.delete(l.row.id), 60_000).unref?.();
     return view;

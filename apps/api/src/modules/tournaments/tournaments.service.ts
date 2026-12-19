@@ -8,7 +8,7 @@ import type { CreateTournamentInput } from '@ct/validation';
 import { DomainError } from '../../lib/errors.ts';
 import { audit } from '../audit/audit.ts';
 
-const { tournaments, registrations, tournamentRounds, sessions, reservations, users } = schema;
+const { tournaments, registrations, tournamentRounds, sessions, reservations, users, standings, pairings, games } = schema;
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 type TournamentRow = typeof tournaments.$inferSelect;
 
@@ -306,5 +306,49 @@ export async function getTournament(db: Db, id: string, opts: { includeDrafts: b
     isRegistered: !!opts.playerId && players.some((p) => p.id === opts.playerId),
     players,
     schedule,
+    ...(await progress(db, id)),
   };
+}
+
+/** Standings plus every published round with its pairings and games (public data). */
+async function progress(db: Db, tournamentId: string) {
+  const table = await db
+    .select({
+      playerId: standings.playerId, username: users.username, points: standings.points, gamesPlayed: standings.gamesPlayed,
+      hadBye: standings.hadBye, tiebreaks: standings.tiebreaks, rank: standings.rank, qualified: standings.qualified,
+    })
+    .from(standings)
+    .innerJoin(users, eq(users.id, standings.playerId))
+    .where(eq(standings.tournamentId, tournamentId))
+    .orderBy(asc(standings.rank));
+  const roundRows = await db.select().from(tournamentRounds)
+    .where(eq(tournamentRounds.tournamentId, tournamentId))
+    .orderBy(asc(tournamentRounds.type), asc(tournamentRounds.roundNumber));
+  const roundIds = roundRows.map((r) => r.id);
+  const pairingRows = roundIds.length
+    ? await db.select().from(pairings).where(inArray(pairings.roundId, roundIds)).orderBy(asc(pairings.boardNumber))
+    : [];
+  const pairingIds = pairingRows.map((p) => p.id);
+  const gameRows = pairingIds.length
+    ? await db
+      .select({
+        id: games.id, pairingId: games.pairingId, gameNumber: games.gameNumber, kind: games.kind, status: games.status,
+        result: games.result, whitePlayerId: games.whitePlayerId, blackPlayerId: games.blackPlayerId, scheduledStart: games.scheduledStart,
+      })
+      .from(games).where(inArray(games.pairingId, pairingIds)).orderBy(asc(games.gameNumber))
+    : [];
+  const rounds = roundRows
+    .filter((r) => r.pairingsPublishedAt)
+    .map((r) => ({
+      type: r.type,
+      round: r.roundNumber,
+      completed: !!r.completedAt,
+      pairings: pairingRows.filter((p) => p.roundId === r.id).map((p) => ({
+        id: p.id, board: p.boardNumber, whitePlayerId: p.whitePlayerId, blackPlayerId: p.blackPlayerId,
+        status: p.status, winnerId: p.winnerId,
+        games: gameRows.filter((g) => g.pairingId === p.id),
+      })),
+    }));
+  // league sorts before knockout alphabetically, which is also play order.
+  return { standings: table, rounds };
 }

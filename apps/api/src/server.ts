@@ -5,6 +5,7 @@ import { createApp } from './app.ts';
 import { corsOrigins, loadEnv } from './env.ts';
 import { createSocketServer, roomFor, type IO } from './sockets/index.ts';
 import { GameHub } from './modules/games/hub.ts';
+import { TournamentRunner } from './modules/runner/runner.ts';
 import { ensureUser } from './modules/users/users.service.ts';
 import { disabledAuth } from './middleware/auth.ts';
 import { clerkAuth } from './middleware/clerk.ts';
@@ -20,7 +21,12 @@ const auth = env.DEV_AUTH ? devAuth() : env.CLERK_SECRET_KEY ? clerkAuth() : dis
 if (env.DEV_AUTH) console.warn('DEV_AUTH is on: anyone can sign in as anyone. Development only.');
 else if (!env.CLERK_SECRET_KEY) console.warn('CLERK_SECRET_KEY not set: sign-in is disabled.');
 let io: IO | null = null;
-const hub = new GameHub(db, { publish: (view) => io?.to(roomFor(view.id)).emit('game:state', view) });
+let runner: TournamentRunner | null = null;
+const hub = new GameHub(db, {
+  publish: (view) => io?.to(roomFor(view.id)).emit('game:state', view),
+  finished: () => void runner?.tick().catch((e) => console.error('runner tick failed', e)),
+});
+runner = new TournamentRunner(db, hub);
 const app = createApp({
   corsOrigins: origins,
   db,
@@ -49,10 +55,13 @@ io = createSocketServer(http, {
 
 const recovered = await hub.recover();
 if (recovered) console.log(`recovered ${recovered} in-progress game(s)`);
+runner.startLoop();
+void runner.tick();
 http.listen(env.PORT, () => console.log(`api listening on :${env.PORT}`));
 
 async function shutdown(signal: string) {
   console.log(`${signal}: shutting down`);
+  runner?.stop();
   hub.close();
   io?.close();
   http.close();

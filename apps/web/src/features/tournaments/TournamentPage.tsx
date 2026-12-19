@@ -6,6 +6,7 @@ import { btn, btnPrimary } from '../../components/ui.ts';
 import { useSession } from '../authentication/auth.tsx';
 import { STATUS_LABEL, type ScheduleItem, type TournamentDetail } from './types.ts';
 import { useTimeFormat } from './time.ts';
+import { NextGame, Rounds, Standings } from './Progress.tsx';
 
 interface Conflict { tournament: string; existing: { start: string; end: string } }
 
@@ -29,6 +30,13 @@ export function TournamentPage() {
       .catch(() => setMissing(true));
   }, [id, s.token]);
   useEffect(load, [load, s.signedIn]);
+  // While games are being played, refresh results and pairings.
+  const running = t?.status === 'league' || t?.status === 'knockout';
+  useEffect(() => {
+    if (!running) return;
+    const timer = setInterval(load, 15_000);
+    return () => clearInterval(timer);
+  }, [running, load]);
 
   async function act(method: 'POST' | 'DELETE') {
     setBusy(true);
@@ -82,6 +90,10 @@ export function TournamentPage() {
             ))}
           </ul>
         )}
+
+        <NextGame t={t} meId={s.me?.id} />
+        <Standings t={t} />
+        <Rounds t={t} />
 
         <h3 className="mt-8 text-lg font-semibold">Schedule</h3>
         <p className="text-sm text-stone-400">
