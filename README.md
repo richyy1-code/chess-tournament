@@ -15,6 +15,10 @@ npm test         # rules tests
 npm run build    # static site in dist/
 ```
 
+## Deploy
+
+Every push to `main` builds the app and deploys `dist/` to GitHub Pages via `.github/workflows/deploy.yml`. In the repo's Settings → Pages, Source must be set to **GitHub Actions**.
+
 ## Layout
 
 - `src/game.ts` wraps chess.js and translates to chessground's shapes (legal destinations, last move, status text). No DOM code, so it is unit tested in `src/game.test.ts`.
