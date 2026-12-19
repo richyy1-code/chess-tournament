@@ -48,6 +48,8 @@ const reviewer = env.REVIEW_DEPTH > 0 ? new GameReviewer(db, { engine: () => new
 
 const app = createApp({
   devTools: env.DEV_AUTH,
+  // Browser tests make many requests from one address, so dev mode is looser.
+  limits: env.DEV_AUTH ? { perMinute: 3000, writesPerMinute: 1000 } : {},
   reviewer,
   chat,
   admins,
@@ -76,6 +78,8 @@ io = createSocketServer(http, {
   auth,
   resolve: (authId) => ensureUser(db, authId, () => auth.profile(authId), { admins }),
   hub,
+  // The load test opens hundreds of sockets from one machine.
+  limits: env.DEV_AUTH ? { perIp: 100_000 } : undefined,
 });
 
 const recovered = await hub.recover();

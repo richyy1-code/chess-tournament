@@ -1,3 +1,4 @@
+import { apiLimits, type LimitOptions } from './lib/limits.ts';
 import { adminFairPlayRouter, myFairPlayRouter } from './modules/fairplay/fairplay.routes.ts';
 import express from 'express';
 import cors from 'cors';
@@ -35,6 +36,8 @@ export interface AppDeps extends HealthDeps {
   onTournamentChange?: () => void;
   /** Development only (with DEV_AUTH): lets browser tests start a friendly game. */
   devTools?: boolean;
+  /** Per-IP request limits (server.ts turns them on; tests that need them pass their own). */
+  limits?: LimitOptions;
 }
 
 /** Build the Express app. Kept free of global state so tests can inject fakes. */
@@ -45,9 +48,11 @@ export function createApp(deps: AppDeps) {
   app.set('trust proxy', 1);
   app.use(helmet());
   app.use(cors({ origin: deps.corsOrigins, credentials: true }));
-  app.use(express.json({ limit: '100kb' }));
+  app.use(express.json({ limit: '32kb' }));
 
+  // Health stays unlimited for the uptime pinger; everything else is rate limited.
   app.use('/api/health', healthRouter(deps));
+  if (deps.limits) app.use('/api', ...apiLimits(deps.limits));
 
   app.use(deps.auth.middleware);
   const resolve = resolveUser;

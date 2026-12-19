@@ -205,8 +205,8 @@ describe.skipIf(!url)('tournament management (integration)', () => {
     await as('admin').post(`/api/admin/tournaments/${id}/open`, reason);
     await as('p1').post(`/api/tournaments/${id}/register`);
     expect((await as('p1').del(`/api/admin/tournaments/${id}`)).status).toBe(403);
-    expect((await request(app!).delete(`/api/admin/tournaments/${id}`).set('x-test-auth', who('admin')).send({})).status).toBe(400);
-    const res = await request(app!).delete(`/api/admin/tournaments/${id}`).set('x-test-auth', who('admin')).send(reason);
+    expect((await request(app!).delete(`/api/admin/tournaments/${id}`).set('x-test-auth', who('admin')).send({ unexpected: true })).status).toBe(400);
+    const res = await request(app!).delete(`/api/admin/tournaments/${id}`).set('x-test-auth', who('admin')).send({});
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     expect((await as('admin').get(`/api/tournaments/${id}`)).status).toBe(404);
     const logs = await db.select().from(schema.auditLogs).where(eq(schema.auditLogs.action, 'tournament.delete'));

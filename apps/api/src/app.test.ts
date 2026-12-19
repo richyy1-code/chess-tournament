@@ -50,3 +50,39 @@ describe('loadEnv', () => {
     expect(loadEnv({ DATABASE_URL: 'postgres://u:p@localhost:5432/db', DEV_AUTH: 'true' }).DEV_AUTH).toBe(true);
   });
 });
+
+describe('abuse limits', () => {
+  it('rate limits /api per address but never the health check', async () => {
+    const app = createApp({ ...base, checkDatabase: async () => true, limits: { perMinute: 3, writesPerMinute: 1 } });
+    for (let i = 0; i < 3; i++) expect((await request(app).get('/api/me')).status).toBe(401);
+    const limited = await request(app).get('/api/me');
+    expect(limited.status).toBe(429);
+    expect(limited.body.error).toBe('rate_limited');
+    for (let i = 0; i < 5; i++) expect((await request(app).get('/api/health')).status).toBe(200);
+  });
+
+  it('allows fewer writes than reads', async () => {
+    const app = createApp({ ...base, checkDatabase: async () => true, limits: { perMinute: 100, writesPerMinute: 2 } });
+    expect((await request(app).post('/api/me/notifications/read')).status).toBe(401);
+    expect((await request(app).post('/api/me/notifications/read')).status).toBe(401);
+    expect((await request(app).post('/api/me/notifications/read')).status).toBe(429);
+    expect((await request(app).get('/api/me')).status).toBe(401);
+  });
+
+  it('refuses oversized JSON bodies', async () => {
+    const app = createApp({ ...base, checkDatabase: async () => true });
+    const res = await request(app).post('/api/me/notifications/read').set('content-type', 'application/json').send(JSON.stringify({ x: 'a'.repeat(40_000) }));
+    expect(res.status).toBe(413);
+  });
+});
+
+describe('socket event budget', () => {
+  it('lets a burst through, refuses floods, then asks to drop the socket', async () => {
+    const { socketBudget } = await import('./lib/limits.ts');
+    const b = socketBudget(10, 5, 3);
+    expect([1, 2, 3, 4, 5].map(() => b.take())).toEqual([true, true, true, true, true]);
+    expect(b.take()).toBe(false);
+    expect(b.take()).toBe(false);
+    expect(b.take()).toBe('kick');
+  });
+});

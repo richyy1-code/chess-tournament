@@ -26,14 +26,17 @@ Socket.IO at `/socket.io`. Event types are in `packages/shared-types`.
 | server → client | `server:hello` | `{ time }` on connect |
 | server → client | `game:state` | `GameView` after every change, to everyone in the game's room |
 | client → server | `client:ping` | ack `{ time }` |
-| client → server | `game:join` | `{ gameId }` → ack `{ ok, view, color }`. Players and admins only |
+| server → client | `game:chat` | `ChatMessage` to the game's room (spectators' messages go only to other spectators while the game is live) |
+| server → client | `notify` | `AppNotification`, to the signed-in user's own room |
+| client → server | `game:join` | `{ gameId }` → ack `{ ok, view, color }`. Anyone for tournament games; friendly games need a player or admin. At most 20 games per connection (`too_many_games`) |
+| client → server | `game:chat` | `{ gameId, text }` → ack `{ ok, message }`. Signed in and joined. Up to 300 characters; 5 per 10 s and 1 per second (`rate_limited`) |
 | client → server | `game:leave` | `{ gameId }` |
 | client → server | `game:move` | `{ gameId, ply, uci }` → ack `{ ok, view }` or `{ ok: false, error }` |
 | client → server | `game:resign` | `{ gameId }` → ack |
 | client → server | `game:draw:offer` | `{ gameId }` → ack. Offers a draw, or accepts the opponent's pending offer. One offer per move you make (`already_offered`, `offer_limit`) |
 | client → server | `game:draw:respond` | `{ gameId, accept }` → ack. Accepts (game ends `1/2-1/2`, `draw_agreement`) or declines. Moving instead of answering also declines. `GameView.drawOffer` shows the pending side (`no_offer`) |
 
-Sockets authenticate with `auth: { token }` in the handshake, using the same token as REST. Move errors are `illegal`, `not_your_turn`, `stale` (the position changed; `ply` must equal the number of moves played), `not_in_progress`, `flagged` and `forbidden`. Resubmitting the move just accepted returns the current state and doesn't create a duplicate. The `moves (game_id, ply)` primary key backs this up.
+Sockets authenticate with `auth: { token }` in the handshake, using the same token as REST. Abuse limits: browsers may connect only from the site's own origin, 40 connections per address, 16 KB per message, and an event budget of 10 a second (bursts of 30). Over budget, events are refused with `rate_limited`; a client that keeps flooding is disconnected. Move errors are `illegal`, `not_your_turn`, `stale` (the position changed; `ply` must equal the number of moves played), `not_in_progress`, `flagged` and `forbidden`. Resubmitting the move just accepted returns the current state and doesn't create a duplicate. The `moves (game_id, ply)` primary key backs this up.
 
 ## Authentication
 
@@ -89,7 +92,7 @@ When registration succeeds, the player holds every session: league sessions as `
 
 ### Admin
 
-Every action body includes `reason` (3 to 500 chars), which is written to `audit_logs`.
+Every action is written to `audit_logs` with the admin and time. Bodies may include an optional `reason` note (up to 500 chars).
 
 | Method | Path | Notes |
 |---|---|---|
@@ -98,7 +101,8 @@ Every action body includes `reason` (3 to 500 chars), which is written to `audit
 | PATCH | `/api/admin/tournaments/:id` | Times, size, round override and time control can change only in draft. Name and description can change until the tournament ends |
 | POST | `/api/admin/tournaments/:id/open` | Draft → registration open. Lays out and stores the full schedule for `maxParticipants` |
 | POST | `/api/admin/tournaments/:id/close` | Locks the field and returns `{ participants, canStart }`. Drops surplus rounds (trailing league rounds, leading knockout rounds). Session times never move |
-| POST | `/api/admin/tournaments/:id/cancel` | Releases all reservations |
+| POST | `/api/admin/tournaments/:id/cancel` | Releases all reservations, calls off scheduled games; the runner stops live ones |
+| DELETE | `/api/admin/tournaments/:id` | Deletes the tournament and everything in it. `409 still_running` for league, knockout or suspended (cancel first), `409 game_in_progress` |
 
 ### Lifecycle
 
@@ -119,7 +123,22 @@ With `DEV_AUTH=true` (refused when `NODE_ENV=production`), `Authorization: Beare
 | POST | `/api/games/:id/review` | Players and admins: start the review of a finished game (202). Runs once per game |
 | PUT | `/api/games/:id/notes/:ply` | `{ text }` (up to 2000 chars, empty deletes). Private to the caller. Ply 0 is the whole game |
 | GET | `/api/me/games` | The signed-in user's last 50 games |
-| POST | `/api/admin/games` | Admin: `{ white, black, minutes?, reason }` (usernames). Starts a friendly test game now |
+| GET | `/api/games/:id/chat` | The chat so far. During play, players don't see spectators' messages |
+| GET | `/api/admin/games/unsettled` | Admin: tournament games abandoned by both players, in running tournaments |
+| POST | `/api/admin/games/:id/result` | Admin: `{ result }` (`1-0`, `0-1`, `1/2-1/2`). Settles one of those (`409 not_unsettled` otherwise); the tournament carries on |
+| POST | `/api/dev/games` | Only with `DEV_AUTH`: `{ white, black, minutes? }` starts a friendly game (browser tests and the load test) |
+
+## Players and notifications
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/api/players/:username` | Public stats: results (overall, as White, as Black), best winning streak, tournaments, last 20 games |
+| GET | `/api/me/notifications` | The signed-in user's notifications, newest first |
+| POST | `/api/me/notifications/read` | `{ ids? }`. Marks those (or all) read |
+
+## Rate limits
+
+Per client address, on every `/api/*` route except `/api/health`: 300 requests a minute, and 60 writes (POST, PUT, PATCH, DELETE) a minute. Over the limit: `429 { error: "rate_limited" }` with `RateLimit` headers. JSON bodies are capped at 32 KB (`413 too_large`).
 
 ## Fair play
 

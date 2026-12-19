@@ -19,7 +19,8 @@ The rules the tournament engine and scheduler must enforce. Source: Chess tourna
 | Disqualify players, correct disputed results | No | Yes |
 
 - Administrators are provisioned through a secure process. Players can never grant themselves admin rights by changing browser data or API requests.
-- Every consequential admin action goes in the audit log with the actor, the timestamp and a reason.
+- Every consequential admin action goes in the audit log with the actor and the timestamp. A written reason is required only for fair-play decisions, because the player sees it.
+- Admins can cancel a tournament (games not yet played are called off, live ones stop, calendar holds are freed) and delete a tournament that isn't running. Both ask for confirmation first and can't be undone.
 
 ## Registration
 
@@ -89,6 +90,19 @@ Bracket seeding is standard: 1 v Q, 2 v Q−1 and so on, placed so seeds 1 and 2
 - The next knockout round is scheduled only after the previous one is fully resolved, with extra time reserved for tiebreaks.
 - All official times are stored in UTC and shown in each player's time zone.
 
+### Timing guarantees
+
+The runner enforces these whatever happens to the clock or the network:
+
+- A league round's pairings are published only after every game of the previous round is over, so league rounds never overlap.
+- The knockout starts only after every league game is over, and its first game always waits at least a **10-minute break** after the last league game, even if the league ran late.
+- A knockout game is created only after the previous game of that match is over.
+- If a game runs past the next slot's start, the next game starts **3 minutes** after it is created instead of at once, so players can get to the board. Later times never move earlier.
+- A tournament game never starts while either player is still in another tournament game (if another event's game overran, this one waits).
+- Games start only while their tournament is running. Cancelling a tournament calls off scheduled games and stops live ones.
+- If disqualifications leave fewer than two players in the league, the tournament ends. If they leave two or three, the top two play a final.
+- A game abandoned by both players has no result until an admin sets one on the admin page. A knockout match waits for that.
+
 ### Conflicts across tournaments
 
 Every player has one schedule covering all of their tournaments. A registration is rejected if any reserved session would overlap, or come within **10 minutes** of, another reserved session. The check covers whole reserved sessions, not expected game lengths.
@@ -110,7 +124,10 @@ Reservations: all known league sessions are reserved for registered players. Kno
 
 ## Watching and reviewing
 
-- Anyone, signed in or not, can watch a tournament game live. Friendly test games are private to their players and admins.
+- Anyone, signed in or not, can watch a tournament game live.
+- Each game has a chat. Signed-in players and spectators can post (up to 300 characters, at most 5 messages in 10 seconds). While the game is being played, spectators' messages are shown only to other spectators, so nobody can pass hints to a player; the players see the whole chat once the game ends.
+- Each player has a public stats page: results overall and by colour, best winning streak, tournament finishes, and recent games.
+- Players get in-app notifications (bell icon, and optional desktop alerts) for upcoming games, games starting, results, tournament news, and fair-play decisions.
 - After a game, its players (and admins) can review it with Stockfish: every move gets an evaluation, the engine's best move, and a label (best, good, inaccuracy, mistake, blunder) from how much it lowered the mover's winning chances (5, 10 and 15 points). Each side gets an accuracy score.
 - Players can keep private notes on any move, or on the whole game.
 
