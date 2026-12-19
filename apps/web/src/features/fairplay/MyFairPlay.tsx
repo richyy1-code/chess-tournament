@@ -54,19 +54,19 @@ function Decision({ report: r, onAppeal }: { report: MyReport; onAppeal: (a: App
   return (
     <article key={pulse.key} className={`card p-5 ${pulse.className}`}>
       <div className="flex items-center gap-3">
-        {upheld ? <Gavel className="size-5 text-rose-300" aria-hidden /> : <ShieldCheck className="size-5 text-emerald-300" aria-hidden />}
+        {upheld ? <Gavel className="size-5 text-rose-700" aria-hidden /> : <ShieldCheck className="size-5 text-emerald-700" aria-hidden />}
         <p className="font-semibold">{r.tournamentName}</p>
-        <span className={`chip ml-auto ${upheld ? 'border-rose-400/30 bg-rose-400/10 text-rose-200' : 'border-emerald-400/30 bg-emerald-400/10 text-emerald-200'}`}>
+        <span className={`chip ml-auto ${upheld ? 'border-rose-200 bg-rose-50 text-rose-700' : 'border-emerald-200 bg-emerald-50 text-emerald-700'}`}>
           {upheld ? 'Disqualified' : 'Cleared'}
         </span>
       </div>
-      {r.decisionReason && <p className="mt-2 text-sm text-zinc-300">{r.decisionReason}</p>}
+      {r.decisionReason && <p className="mt-2 text-sm text-ink-soft">{r.decisionReason}</p>}
 
       {r.appeal ? (
-        <div className="mt-3 rounded-xl border border-white/10 bg-white/5 p-3 text-sm">
-          <p className="text-zinc-400">Your appeal</p>
-          <p className="mt-1 text-zinc-200">{r.appeal.statement}</p>
-          <p className="mt-2 text-zinc-400">{r.appeal.decision ? `Decision: ${r.appeal.decision}` : 'Waiting for an admin to review it.'}</p>
+        <div className="mt-3 rounded-xl border border-line bg-ink/[0.03] p-3 text-sm">
+          <p className="text-muted">Your appeal</p>
+          <p className="mt-1 text-ink-soft">{r.appeal.statement}</p>
+          <p className="mt-2 text-muted">{r.appeal.decision ? `Decision: ${r.appeal.decision}` : 'Waiting for an admin to review it.'}</p>
         </div>
       ) : upheld && (
         <form onSubmit={send} className="mt-3 flex flex-col gap-3">
@@ -75,7 +75,7 @@ function Decision({ report: r, onAppeal }: { report: MyReport; onAppeal: (a: App
             <textarea className={input} rows={3} minLength={20} maxLength={2000} required value={statement} onChange={(e) => setStatement(e.target.value)} placeholder="Explain what happened in your own words." />
           </label>
           <button className={`${btnPrimary} self-start`} disabled={busy || statement.trim().length < 20}><Send className="size-4" aria-hidden /> Send appeal</button>
-          {err && <p role="alert" className="text-sm text-rose-300">{err}</p>}
+          {err && <p role="alert" className="text-sm text-rose-700">{err}</p>}
         </form>
       )}
     </article>

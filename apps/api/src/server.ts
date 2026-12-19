@@ -7,6 +7,7 @@ import { createSocketServer, roomFor, type IO } from './sockets/index.ts';
 import { GameHub } from './modules/games/hub.ts';
 import { TournamentRunner } from './modules/runner/runner.ts';
 import { FairPlayAnalyzer } from './modules/fairplay/analyzer.ts';
+import { GameReviewer } from './modules/review/reviewer.ts';
 import { StockfishEngine } from './modules/fairplay/engine.ts';
 import { ensureUser, parseAdminEmails } from './modules/users/users.service.ts';
 import { disabledAuth } from './middleware/auth.ts';
@@ -35,7 +36,11 @@ const hub = new GameHub(db, {
   },
 });
 runner = new TournamentRunner(db, hub);
+// Engine reviews that players ask for after a game (REVIEW_DEPTH=0 turns them off).
+const reviewer = env.REVIEW_DEPTH > 0 ? new GameReviewer(db, { engine: () => new StockfishEngine(), depth: env.REVIEW_DEPTH }) : undefined;
+
 const app = createApp({
+  reviewer,
   admins,
   onTournamentChange: () => void runner?.tick().catch((e) => console.error('runner tick failed', e)),
   corsOrigins: origins,
@@ -67,6 +72,7 @@ const recovered = await hub.recover();
 if (recovered) console.log(`recovered ${recovered} in-progress game(s)`);
 runner.startLoop();
 analyzer?.startLoop();
+void reviewer?.resume().catch((e) => console.error('review resume failed', e));
 void runner.tick();
 http.listen(env.PORT, () => console.log(`api listening on :${env.PORT}`));
 
@@ -74,6 +80,7 @@ async function shutdown(signal: string) {
   console.log(`${signal}: shutting down`);
   runner?.stop();
   analyzer?.stop();
+  reviewer?.stop();
   hub.close();
   io?.close();
   http.close();

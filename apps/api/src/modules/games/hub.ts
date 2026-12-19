@@ -38,6 +38,8 @@ interface Live {
   drawOffer: Color | null;
   /** Move count when each side last offered, so a declined offer can't be repeated before moving. */
   lastOffer: Record<Color, number>;
+  /** Sockets watching who aren't playing (spectators and admins). */
+  watchers: number;
 }
 
 /**
@@ -100,6 +102,7 @@ export class GameHub {
       disconnect: null,
       drawOffer: null,
       lastOffer: { white: -1, black: -1 },
+      watchers: 0,
     };
     this.live.set(gameId, l);
     if (g.status === 'in_progress') this.armFlag(l);
@@ -122,12 +125,22 @@ export class GameHub {
       clock: { ...l.clock },
       disconnected: l.disconnect ? { color: l.disconnect.color, deadline: l.disconnect.deadline } : null,
       drawOffer: l.drawOffer,
+      watchers: l.watchers,
       serverNow: this.now(),
     };
   }
 
-  colorOf(l: Live, userId: string): Color | null {
+  colorOf(l: Live, userId: string | null): Color | null {
+    if (!userId) return null;
     return l.white.id === userId ? 'white' : l.black.id === userId ? 'black' : null;
+  }
+
+  /**
+   * Tournament games are public to watch, signed in or not. Friendly test
+   * games are only for their two players and admins.
+   */
+  private assertCanWatch(l: Live, color: Color | null, isAdmin: boolean) {
+    if (!color && !isAdmin && l.row.kind === 'friendly') throw new GameError('forbidden', 'You are not playing in this game');
   }
 
   // ---------- lifecycle ----------
@@ -171,22 +184,25 @@ export class GameHub {
   // ---------- connections ----------
 
   /** Current state for someone allowed to see the game, without counting a connection. */
-  snapshot(gameId: string, userId: string, isAdmin: boolean): Promise<{ view: GameView; color: Color | null }> {
+  snapshot(gameId: string, userId: string | null, isAdmin: boolean): Promise<{ view: GameView; color: Color | null }> {
     return this.serial(gameId, async () => {
       const l = await this.get(gameId);
       const color = this.colorOf(l, userId);
-      if (!color && !isAdmin) throw new GameError('forbidden', 'You are not playing in this game');
+      this.assertCanWatch(l, color, isAdmin);
       return { view: this.view(l), color };
     });
   }
 
   /** A socket for `userId` started watching. Returns their colour (null for admins/spectators). */
-  join(gameId: string, userId: string, isAdmin: boolean): Promise<{ view: GameView; color: Color | null }> {
+  join(gameId: string, userId: string | null, isAdmin: boolean): Promise<{ view: GameView; color: Color | null }> {
     return this.serial(gameId, async () => {
       const l = await this.get(gameId);
       const color = this.colorOf(l, userId);
-      if (!color && !isAdmin) throw new GameError('forbidden', 'You are not playing in this game');
-      if (color) {
+      this.assertCanWatch(l, color, isAdmin);
+      if (!color) {
+        l.watchers++;
+        if (l.row.status === 'in_progress') this.broadcast(l);
+      } else {
         l.connections[color]++;
         if (l.disconnect?.color === color) {
           clearTimeout(l.disconnect.timer);
@@ -202,12 +218,16 @@ export class GameHub {
   }
 
   /** A player's socket went away. The last one starts the 60-second window (spec §4D). */
-  leave(gameId: string, userId: string): Promise<void> {
+  leave(gameId: string, userId: string | null): Promise<void> {
     return this.serial(gameId, async () => {
       const l = this.live.get(gameId);
       if (!l) return;
       const color = this.colorOf(l, userId);
-      if (!color) return;
+      if (!color) {
+        l.watchers = Math.max(0, l.watchers - 1);
+        if (l.row.status === 'in_progress') this.broadcast(l);
+        return;
+      }
       l.connections[color] = Math.max(0, l.connections[color] - 1);
       if (l.connections[color] === 0 && l.row.status === 'in_progress' && !l.disconnect) {
         this.startDisconnect(l, color);

@@ -1,6 +1,6 @@
 import { and, asc, count, eq, inArray, ne, sql } from 'drizzle-orm';
 import { schema, type Db, type TournamentSettings } from '@ct/database';
-import { RULES, type TournamentStatus } from '@ct/shared-types';
+import { RULES, armageddonFor, armageddonReserveFor, sessionMinutesFor, type TimeControl, type TournamentStatus } from '@ct/shared-types';
 import {
   canStart, defaultLeagueRounds, findConflicts, knockoutRounds, planSessions, qualifierCount,
 } from '@ct/tournament-engine';
@@ -14,11 +14,25 @@ type TournamentRow = typeof tournaments.$inferSelect;
 
 export const DEFAULT_SETTINGS: TournamentSettings = {
   timeControl: RULES.standard,
+  armageddon: RULES.armageddon,
   sessionMinutes: RULES.sessionMinutes,
   bufferMinutes: RULES.bufferMinutes,
   tiebreakReserveMinutes: 15,
   breakBeforeKnockoutMinutes: 10,
 };
+
+/** Settings for a time control: session length and Armageddon follow from it. */
+export function settingsFor(tc?: { minutes: number; increment: number }): TournamentSettings {
+  if (!tc) return DEFAULT_SETTINGS;
+  const timeControl = { white: Math.round(tc.minutes * 60), black: Math.round(tc.minutes * 60), increment: tc.increment };
+  return {
+    ...DEFAULT_SETTINGS,
+    timeControl,
+    armageddon: armageddonFor(timeControl),
+    sessionMinutes: sessionMinutesFor(timeControl),
+    tiebreakReserveMinutes: armageddonReserveFor(timeControl),
+  };
+}
 
 /** Rounds for a field of `participants` (upper bound while registration is open). */
 export function roundCounts(t: Pick<TournamentRow, 'leagueRounds'>, participants: number) {
@@ -61,7 +75,7 @@ export async function createTournament(db: Db, adminId: string, input: CreateTou
       leagueRounds: input.leagueRounds ?? null,
       registrationClosesAt: new Date(input.registrationClosesAt),
       startsAt: new Date(input.startsAt),
-      settings: DEFAULT_SETTINGS,
+      settings: settingsFor(input.timeControl),
       createdBy: adminId,
     }).returning();
     await audit(tx, adminId, 'tournament.create', 'Created tournament', { tournamentId: t.id, name: t.name });
@@ -76,6 +90,7 @@ export interface TournamentPatch {
   startsAt?: string;
   maxParticipants?: number;
   leagueRounds?: number | null;
+  timeControl?: { minutes: number; increment: number };
   reason: string;
 }
 
@@ -87,12 +102,14 @@ export interface TournamentPatch {
 export async function updateTournament(db: Db, adminId: string, id: string, patch: TournamentPatch) {
   return db.transaction(async (tx) => {
     const t = await lockTournament(tx, id);
-    const { reason, ...fields } = patch;
+    const { reason, timeControl, ...fields } = patch;
     const scheduleFields = ['registrationClosesAt', 'startsAt', 'maxParticipants', 'leagueRounds'] as const;
+    if (timeControl) requireStatus(t, 'draft');
     if (scheduleFields.some((f) => fields[f] !== undefined)) requireStatus(t, 'draft');
     else requireStatus(t, 'draft', 'registration_open', 'registration_closed', 'league', 'knockout', 'suspended');
     const next = {
       ...fields,
+      settings: timeControl ? settingsFor(timeControl) : undefined,
       registrationClosesAt: fields.registrationClosesAt ? new Date(fields.registrationClosesAt) : undefined,
       startsAt: fields.startsAt ? new Date(fields.startsAt) : undefined,
     };
@@ -100,7 +117,7 @@ export async function updateTournament(db: Db, adminId: string, id: string, patc
     const starts = next.startsAt ?? t.startsAt;
     if (closes >= starts) throw new DomainError(400, 'invalid', 'Registration must close before the tournament starts');
     const [updated] = await tx.update(tournaments).set({ ...next, updatedAt: new Date() }).where(eq(tournaments.id, id)).returning();
-    await audit(tx, adminId, 'tournament.update', reason, { tournamentId: id, changes: fields });
+    await audit(tx, adminId, 'tournament.update', reason, { tournamentId: id, changes: { ...fields, timeControl } });
     return updated;
   });
 }
@@ -270,6 +287,7 @@ export async function listTournaments(db: Db, opts: { includeDrafts: boolean; pl
       id: tournaments.id, name: tournaments.name, status: tournaments.status,
       startsAt: tournaments.startsAt, registrationClosesAt: tournaments.registrationClosesAt,
       maxParticipants: tournaments.maxParticipants, leagueRounds: tournaments.leagueRounds,
+      timeControl: sql<TimeControl>`${tournaments.settings}->'timeControl'`,
       registered: registeredCount,
       isRegistered: opts.playerId
         ? sql<boolean>`exists(select 1 from ${registrations} r where r.tournament_id = ${tournaments.id} and r.player_id = ${opts.playerId} and r.status = 'registered')`
@@ -302,6 +320,7 @@ export async function getTournament(db: Db, id: string, opts: { includeDrafts: b
     : planFor(t, t.maxParticipants).map((s) => ({ type: s.type, round: s.round, slot: s.slot, startsAt: new Date(s.start), endsAt: new Date(s.end) }));
   return {
     ...t,
+    timeControl: t.settings.timeControl,
     registered: players.length,
     isRegistered: !!opts.playerId && players.some((p) => p.id === opts.playerId),
     players,

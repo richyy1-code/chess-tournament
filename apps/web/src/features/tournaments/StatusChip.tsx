@@ -2,14 +2,14 @@ import type { TournamentStatus } from '@ct/shared-types';
 import { STATUS_LABEL } from './types.ts';
 
 const TONE: Record<TournamentStatus, string> = {
-  draft: 'text-zinc-300',
-  registration_open: 'border-emerald-400/30 bg-emerald-400/10 text-emerald-200',
-  registration_closed: 'border-sky-400/30 bg-sky-400/10 text-sky-200',
-  league: 'border-fuchsia-400/30 bg-fuchsia-400/10 text-fuchsia-200',
-  knockout: 'border-amber-400/30 bg-amber-400/10 text-amber-200',
-  completed: 'text-zinc-300',
-  suspended: 'border-rose-400/30 bg-rose-400/10 text-rose-200',
-  cancelled: 'text-zinc-400',
+  draft: 'text-ink-soft',
+  registration_open: 'border-emerald-200 bg-emerald-50 text-emerald-700',
+  registration_closed: 'border-sky-200 bg-sky-50 text-sky-700',
+  league: 'border-accent/40 bg-accent/10 text-accent',
+  knockout: 'border-amber-200 bg-amber-50 text-amber-700',
+  completed: 'text-ink-soft',
+  suspended: 'border-rose-200 bg-rose-50 text-rose-700',
+  cancelled: 'text-muted',
 };
 
 const LIVE: TournamentStatus[] = ['registration_open', 'league', 'knockout'];

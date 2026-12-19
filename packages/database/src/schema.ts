@@ -52,6 +52,8 @@ export const playerProfiles = pgTable('player_profiles', {
 
 export interface TournamentSettings {
   timeControl: TimeControl;
+  /** Armageddon clocks (older tournaments don't store it: 5+0 vs 4+0). */
+  armageddon?: TimeControl;
   sessionMinutes: number;
   bufferMinutes: number;
   /** Extra minutes reserved after each knockout round for Armageddon. */
@@ -204,6 +206,29 @@ export const gameAnalyses = pgTable('game_analyses', {
   summary: jsonb('summary').notNull(),
   createdAt: createdAt(),
 });
+
+/** Engine review of a finished game, made on request. One per game. */
+export const gameReviews = pgTable('game_reviews', {
+  gameId: uuid('game_id').primaryKey().references(() => games.id, { onDelete: 'cascade' }),
+  depth: integer('depth').notNull(),
+  status: text('status').$type<'pending' | 'ready' | 'failed'>().notNull().default('pending'),
+  /** Positions analysed so far, for a progress bar. */
+  progress: integer('progress').notNull().default(0),
+  /** One { best, bestSan, score } per position (score for the side to move). */
+  evals: jsonb('evals').$type<{ best: string; bestSan: string | null; score: number }[]>(),
+  requestedBy: uuid('requested_by').references(() => users.id),
+  createdAt: createdAt(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+});
+
+/** A player's own notes on a game, per move (ply 0 = the whole game). Private to them. */
+export const gameNotes = pgTable('game_notes', {
+  gameId: uuid('game_id').notNull().references(() => games.id, { onDelete: 'cascade' }),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  ply: integer('ply').notNull(),
+  text: text('text').notNull(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.gameId, t.userId, t.ply] })]);
 
 export const fairPlayReports = pgTable('fair_play_reports', {
   id: id(),

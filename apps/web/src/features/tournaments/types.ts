@@ -1,4 +1,4 @@
-import type { TournamentStatus } from '@ct/shared-types';
+import type { TimeControl, TournamentStatus } from '@ct/shared-types';
 
 export interface TournamentSummary {
   id: string;
@@ -8,6 +8,7 @@ export interface TournamentSummary {
   registrationClosesAt: string;
   maxParticipants: number;
   leagueRounds: number | null;
+  timeControl: TimeControl;
   registered: number;
   isRegistered: boolean;
 }

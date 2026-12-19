@@ -11,7 +11,8 @@ export function useHealth(): HealthState {
     const ctrl = new AbortController();
     const load = () =>
       getJson<HealthResponse>('/api/health', ctrl.signal)
-        .then((health) => setState({ kind: 'online', health }))
+        // A 503 page from the host (e.g. Render while it deploys) has no JSON body.
+        .then((health) => setState(health?.status ? { kind: 'online', health } : { kind: 'offline' }))
         .catch(() => !ctrl.signal.aborted && setState({ kind: 'offline' }));
     load();
     const t = setInterval(load, 30_000);

@@ -19,9 +19,9 @@ export function ProfilePage() {
     if (s.me) setForm({ username: s.me.username, bio: s.me.bio ?? '', timeZone: s.me.timeZone });
   }, [s.me]);
 
-  if (!s.enabled) return <p className="py-16 text-center text-zinc-400">Sign-in isn't set up on this site yet.</p>;
-  if (!s.signedIn) return <p className="py-16 text-center text-zinc-400">Sign in to see your profile.</p>;
-  if (!s.me) return <p className="py-16 text-center text-zinc-400">Loading…</p>;
+  if (!s.enabled) return <p className="py-16 text-center text-muted">Sign-in isn't set up on this site yet.</p>;
+  if (!s.signedIn) return <p className="py-16 text-center text-muted">Sign in to see your profile.</p>;
+  if (!s.me) return <p className="py-16 text-center text-muted">Loading…</p>;
 
   async function save(e: FormEvent) {
     e.preventDefault();
@@ -51,15 +51,15 @@ export function ProfilePage() {
     <>
     <form onSubmit={save} className="card mx-auto flex max-w-lg flex-col gap-5 p-6">
       <div className="flex items-center gap-4">
-        <span className="grid size-14 place-items-center rounded-2xl bg-linear-to-br from-violet-500 via-fuchsia-500 to-amber-400 text-2xl font-semibold uppercase shadow-lg shadow-fuchsia-500/30">{s.me.username[0]}</span>
+        <span className="grid size-14 place-items-center rounded-full bg-accent font-display text-2xl font-semibold uppercase text-paper">{s.me.username[0]}</span>
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">{s.me.username}</h1>
-          <p className="text-sm text-zinc-400">{s.me.email}</p>
+          <p className="text-sm text-muted">{s.me.email}</p>
         </div>
       </div>
       <div className="flex gap-2">
         <span className="chip">Rating {s.me.rating}</span>
-        {s.me.role === 'admin' && <span className="chip border-fuchsia-400/30 bg-fuchsia-500/10 text-fuchsia-200">Admin</span>}
+        {s.me.role === 'admin' && <span className="chip border-accent/40 bg-accent/10 text-accent">Admin</span>}
       </div>
       <label className={label}>
         <span>Username</span>
@@ -80,7 +80,7 @@ export function ProfilePage() {
           <SwapIcon on={msg?.ok === true} a={<Save className="size-4" />} b={<Check className="size-4" />} />
           {saving ? 'Saving…' : 'Save'}
         </button>
-        {msg && <span role="status" className={msg.ok ? 'text-emerald-300' : 'text-rose-300'}>{msg.text}</span>}
+        {msg && <span role="status" className={msg.ok ? 'text-emerald-700' : 'text-rose-700'}>{msg.text}</span>}
       </div>
     </form>
     <MyFairPlay />

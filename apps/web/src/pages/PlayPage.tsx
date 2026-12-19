@@ -40,7 +40,7 @@ export function PlayPage() {
       </div>
       <aside className="flex w-full max-w-sm flex-col gap-3 lg:w-72">
         <div className="card p-4">
-          <p className="text-xs uppercase tracking-wide text-zinc-400">Practice</p>
+          <p className="text-xs uppercase tracking-wide text-muted">Practice</p>
           <p className="mt-1 text-xl font-semibold" role="status">{g.status}</p>
         </div>
         <div className="grid grid-cols-3 gap-2">
@@ -49,7 +49,7 @@ export function PlayPage() {
           <button className={btn} onClick={() => setOrientation((o) => (o === 'white' ? 'black' : 'white'))} title="Flip board" aria-label="Flip board"><FlipVertical2 className="size-4" /></button>
         </div>
         {rows.length > 0 && (
-          <ol ref={movesRef} className="card max-h-80 list-decimal overflow-y-auto py-3 pl-10 pr-3 font-mono text-sm marker:text-zinc-500">
+          <ol ref={movesRef} className="card max-h-80 list-decimal overflow-y-auto py-3 pl-10 pr-3 font-mono text-sm marker:text-muted">
             {rows.map((r, i) => <li key={i} className="whitespace-pre py-0.5">{r}</li>)}
           </ol>
         )}

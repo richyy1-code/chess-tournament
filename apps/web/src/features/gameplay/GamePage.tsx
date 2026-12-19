@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react';
-import { useParams } from 'react-router';
+import { Link, useParams } from 'react-router';
 import type { Config } from 'chessground/config';
 import type { Key } from 'chessground/types';
 import { Game, type Promo } from '@ct/chess-engine';
 import type { GameView } from '@ct/shared-types';
-import { Check, Flag, Handshake } from 'lucide-react';
+import { Check, Cpu, Eye, Flag, Handshake } from 'lucide-react';
 import { btn, btnDanger, btnPrimary } from '../../components/ui.ts';
 import { SwapIcon, usePulse, useRubberBand } from '../../components/motion.tsx';
 import { useSession } from '../authentication/auth.tsx';
@@ -89,9 +89,10 @@ export function GamePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [v, local, g.color, myTurn]);
 
-  if (!s.signedIn) return <p className="py-16 text-center text-zinc-400">Sign in to open this game.</p>;
-  if (g.error) return <p className="py-16 text-center text-rose-300">{g.error}</p>;
-  if (!v || !local) return <div className="mx-auto aspect-square w-[min(92vw,600px,calc(100dvh-15rem))] min-w-72 animate-pulse rounded-xl bg-white/5" />;
+  if (g.error) {
+    return <p className="py-16 text-center text-rose-700">{g.error === 'You are not playing in this game' && !s.signedIn ? 'Sign in to open this game.' : g.error}</p>;
+  }
+  if (!v || !local) return <div className="mx-auto aspect-square w-[min(92vw,600px,calc(100dvh-15rem))] min-w-72 animate-pulse rounded-xl bg-ink/[0.03]" />;
 
   const flip = g.color === 'black';
   const top = flip ? 'white' : 'black';
@@ -127,36 +128,44 @@ export function GamePage() {
         <div className="flex items-center gap-2">
           <span className="chip capitalize">{v.kind === 'friendly' ? 'Friendly' : v.kind}</span>
           <span className="chip">{g.color ? `You play ${g.color}` : 'Watching'}</span>
+          {live && v.watchers > 0 && (
+            <span className="chip ml-auto tabular-nums" title="People watching" aria-label={`${v.watchers} watching`}>
+              <Eye className="size-3.5" aria-hidden /> {v.watchers}
+            </span>
+          )}
         </div>
-        {g.conn !== 'online' && <p role="status" className="rounded-xl border border-rose-400/30 bg-rose-500/15 p-3 text-sm text-rose-100">Reconnecting… your clock keeps running.</p>}
+        {g.conn !== 'online' && <p role="status" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{g.color ? 'Reconnecting… your clock keeps running.' : 'Reconnecting…'}</p>}
 
-        <div className={`card p-4 transition-all duration-500 ${myTurn ? 'spotlight border-fuchsia-400/40' : ''}`}>
+        <div className={`card p-4 transition-all duration-500 ${myTurn ? 'spotlight border-accent/40' : ''}`}>
           {live ? (
             <p className="text-xl font-semibold" role="status">{myTurn ? 'Your move.' : g.color ? "Opponent's move." : `${v.clock.active === 'white' ? 'White' : 'Black'} to move.`}</p>
           ) : v.status === 'scheduled' ? (
             <p className="text-xl font-semibold">Starts soon.</p>
           ) : (
-            <p className="text-xl font-semibold" role="status"><span className="text-gradient">{resultText(v)}</span></p>
+            <p className="text-xl font-semibold" role="status">{resultText(v)}</p>
           )}
           {v.disconnected && !meAway && (
-            <p className="mt-2 text-sm text-amber-200">
+            <p className="mt-2 text-sm text-amber-700">
               {v[v.disconnected.color].username} disconnected. Forfeit in <Countdown deadline={v.disconnected.deadline} skew={g.skew} />s.
             </p>
           )}
-          {moveError && <p className="mt-2 text-sm text-rose-300">{moveError}</p>}
+          {moveError && <p className="mt-2 text-sm text-rose-700">{moveError}</p>}
+          {(v.status === 'completed' || v.status === 'aborted') && (g.color || s.me?.role === 'admin') && (
+            <Link to={`/games/${v.id}/review`} className={`${btnPrimary} reveal mt-4 w-full`}><Cpu className="size-4" aria-hidden /> Review with Stockfish</Link>
+          )}
         </div>
 
         {live && theirOffer && (
-          <div className="reveal rounded-2xl border border-fuchsia-400/40 bg-linear-to-br from-violet-600/30 to-pink-600/20 p-4" role="alert">
+          <div className="reveal rounded-2xl border border-brass/40 bg-brass/10 p-4" role="alert">
             <p className="font-semibold">{v[v.drawOffer!].username} offers a draw.</p>
-            {v.kind === 'armageddon' && <p className="mt-1 text-xs text-zinc-300">A draw means Black wins the match.</p>}
+            {v.kind === 'armageddon' && <p className="mt-1 text-xs text-ink-soft">A draw means Black wins the match.</p>}
             <div className="mt-3 grid grid-cols-2 gap-2">
               <button className={btnPrimary} onClick={() => void draw(() => g.respondDraw(true))}>Accept draw</button>
               <button className={btn} onClick={() => void draw(() => g.respondDraw(false))}>Decline</button>
             </div>
           </div>
         )}
-        {!g.color && live && v.drawOffer && <p className="text-sm text-zinc-400">{v[v.drawOffer].username} has offered a draw.</p>}
+        {!g.color && live && v.drawOffer && <p className="text-sm text-muted">{v[v.drawOffer].username} has offered a draw.</p>}
 
         {g.color && live && (
           <div className="grid grid-cols-2 gap-2">
@@ -187,7 +196,7 @@ export function GamePage() {
         )}
 
         {rows.length > 0 && (
-          <ol ref={movesRef} className="card max-h-96 list-decimal overflow-y-auto py-3 pl-10 pr-3 font-mono text-sm marker:text-zinc-500">
+          <ol ref={movesRef} className="card max-h-96 list-decimal overflow-y-auto py-3 pl-10 pr-3 font-mono text-sm marker:text-muted">
             {rows.map((r, i) => <li key={i} className="whitespace-pre py-0.5">{r}</li>)}
           </ol>
         )}
