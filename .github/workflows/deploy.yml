@@ -30,8 +30,8 @@ jobs:
           VITE_BASE: /${{ github.event.repository.name }}/
           # Clerk publishable keys are public. Override with a repository variable for production.
           VITE_CLERK_PUBLISHABLE_KEY: ${{ vars.VITE_CLERK_PUBLISHABLE_KEY || 'pk_test_Zmlyc3QtbmFyd2hhbC02MTkxLmNsZXJrLmFjY291bnRzLmRldiQ' }}
-          # Set the repository variable VITE_API_URL once the API is hosted.
-          VITE_API_URL: ${{ vars.VITE_API_URL }}
+          # The Render API. A repository variable VITE_API_URL overrides it.
+          VITE_API_URL: ${{ vars.VITE_API_URL || 'https://chess-api-lrra.onrender.com' }}
       # Serve the app for deep links like /profile.
       - run: cp apps/web/dist/index.html apps/web/dist/404.html
       - uses: actions/configure-pages@v6
