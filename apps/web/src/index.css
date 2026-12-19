@@ -90,6 +90,20 @@ body {
   transform: scale(0.6);
 }
 
+/* Expand the same element: a panel that grows out of its card. */
+.expand {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 450ms var(--ease-out-expo), opacity 300ms ease;
+}
+.expand[data-open='true'] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.expand > * { overflow: hidden; }
+.expand[data-open='false'] { visibility: hidden; transition-property: grid-template-rows, opacity, visibility; }
+
 /* The active clock and turn get the spotlight. */
 .spotlight {
   box-shadow: 0 0 0 1px rgb(255 255 255 / 0.15), 0 10px 40px -10px rgb(236 72 153 / 0.6);
@@ -98,6 +112,7 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .reveal, .stagger > *, .pulse-confirm { animation: none; }
   .swap-icon > * { transition: none; }
+  .expand { transition: none; }
 }
 
 /* ---------- board ---------- */

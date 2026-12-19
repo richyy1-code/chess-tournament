@@ -28,6 +28,7 @@ packages/
   tournament-engine/  Pure tournament rules
   validation/         zod input schemas shared by forms and API
   database/           Drizzle schema, migrations, client
+  fair-play/          Pure metrics: engine match rate, centipawn loss, risk thresholds
 docs/
 ```
 
@@ -50,6 +51,12 @@ Each game record holds a unique id, two authenticated player ids, its tournament
 5. Any scheduled game whose start time has passed is started on the game server, which starts both clocks. A player who never shows up loses on time.
 
 Games always start at their session time, even when the previous game finished early. Publishing a round and seeding the bracket take row locks, so a second API instance can't do them twice.
+
+## Fair play (milestone 7)
+
+`apps/api/src/modules/fairplay/analyzer.ts` analyses each finished tournament game once, in the API process, one game at a time. It runs Stockfish 19 (the single-threaded WASM build from the `stockfish` npm package) as a child process over UCI, replays the moves, and evaluates each position after the opening. `@ct/fair-play` turns the evaluations into per-side statistics and a risk level. Results go to `game_analyses` (one row per game), and flags go to `fair_play_reports` with the move-by-move evidence. A 60-second loop picks up games missed during a restart. `FAIR_PLAY_DEPTH` sets the search depth (0 turns analysis off).
+
+Admins review reports and appeals in the admin page. Upholding a report disqualifies the player in one transaction and then nudges the tournament runner.
 
 ## Data
 

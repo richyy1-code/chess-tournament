@@ -4,6 +4,7 @@ import { useSession, type Me } from '../authentication/auth.tsx';
 import { btnPrimary, input, label } from '../../components/ui.ts';
 import { SwapIcon, usePulse } from '../../components/motion.tsx';
 import { Check, Save } from 'lucide-react';
+import { MyFairPlay } from '../fairplay/MyFairPlay.tsx';
 
 const zones = Intl.supportedValuesOf?.('timeZone') ?? ['UTC'];
 
@@ -47,6 +48,7 @@ export function ProfilePage() {
   }
 
   return (
+    <>
     <form onSubmit={save} className="card mx-auto flex max-w-lg flex-col gap-5 p-6">
       <div className="flex items-center gap-4">
         <span className="grid size-14 place-items-center rounded-2xl bg-linear-to-br from-violet-500 via-fuchsia-500 to-amber-400 text-2xl font-semibold uppercase shadow-lg shadow-fuchsia-500/30">{s.me.username[0]}</span>
@@ -81,5 +83,7 @@ export function ProfilePage() {
         {msg && <span role="status" className={msg.ok ? 'text-emerald-300' : 'text-rose-300'}>{msg.text}</span>}
       </div>
     </form>
+    <MyFairPlay />
+    </>
   );
 }

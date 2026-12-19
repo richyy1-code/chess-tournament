@@ -10,7 +10,7 @@ Each milestone ships a working deliverable and passes its tests before the next 
 | 4 | Chess gameplay | Server-authoritative games, 15-minute clocks, Socket.IO, reconnection, PGN | Done (PR 7); tournament games start themselves since PR 8 |
 | 5 | League and knockout engine | Swiss pairings, standings, qualification, brackets, three-game matchups, Armageddon | Done (engine PR 4, wiring PR 8) |
 | 6 | Scheduling | Fixed sessions, multiple tournaments, availability, conflicts, auto progression | Done (PR 8); availability preferences are stored but not used for pairing yet |
-| 7 | Fair play | Stockfish analysis, reports, admin review, appeals | |
+| 7 | Fair play | Stockfish analysis, reports, admin review, appeals | Done (PR 15) |
 | 8 | Launch prep | Spectators, stats, notifications, security and load testing, production deploy | |
 
 ## Launch test scenarios

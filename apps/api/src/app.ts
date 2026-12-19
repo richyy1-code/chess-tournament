@@ -1,3 +1,4 @@
+import { adminFairPlayRouter, myFairPlayRouter } from './modules/fairplay/fairplay.routes.ts';
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
@@ -20,6 +21,8 @@ export interface AppDeps extends HealthDeps {
   hub?: GameHub;
   /** Emails promoted to admin on sign-in (ADMIN_EMAILS). */
   admins?: string[];
+  /** Called after an admin decision changes a tournament (e.g. a disqualification) so the runner reacts at once. */
+  onTournamentChange?: () => void;
 }
 
 /** Build the Express app. Kept free of global state so tests can inject fakes. */
@@ -38,6 +41,7 @@ export function createApp(deps: AppDeps) {
   const resolve = resolveUser;
   const signedIn = requireUser(deps.auth, resolve);
   app.use('/api/me/games', signedIn, myGamesRoute(deps.db));
+  app.use('/api/me/fair-play', signedIn, myFairPlayRouter(deps.db));
   app.use('/api/me', signedIn, meRouter(deps.db));
   if (deps.hub) {
     app.use('/api/games', signedIn, gamesRouter(deps.hub));
@@ -45,6 +49,7 @@ export function createApp(deps: AppDeps) {
   }
   app.use('/api/tournaments', playerTournamentsRouter(deps.db, signedIn), publicTournamentsRouter(deps.db, optionalUser(deps.auth, resolve)));
   app.use('/api/admin/tournaments', signedIn, requireAdmin, adminTournamentsRouter(deps.db));
+  app.use('/api/admin/fair-play', signedIn, requireAdmin, adminFairPlayRouter(deps.db, deps.hub, deps.onTournamentChange));
   app.use('/api/admin', signedIn, requireAdmin, adminRouter());
 
   app.use(notFound);

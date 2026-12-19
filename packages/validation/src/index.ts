@@ -61,3 +61,6 @@ export const updateTournamentSchema = z
     reason: z.string().trim().min(3).max(500),
   })
   .strict();
+
+export const appealSchema = z.object({ statement: z.string().trim().min(20).max(2000) }).strict();
+export const appealDecisionSchema = z.object({ grant: z.boolean(), reason: z.string().trim().min(3).max(500) }).strict();
