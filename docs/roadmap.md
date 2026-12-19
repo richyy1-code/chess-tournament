@@ -7,7 +7,7 @@ Each milestone ships a working deliverable and passes its tests before the next 
 | 1 | Project foundation | Monorepo, TypeScript, web, API, database, env config, CI, deploy config | Done (PR 3) |
 | 2 | Auth and users | Clerk, player profiles, admin permissions, account security | Code done (PR 5); needs Clerk keys to go live |
 | 3 | Tournament management | Admin dashboard, creation, registration, limits, lifecycle | Done (PR 6); auto-close at the deadline comes with the scheduler |
-| 4 | Chess gameplay | Server-authoritative games, 15-minute clocks, Socket.IO, reconnection, PGN | |
+| 4 | Chess gameplay | Server-authoritative games, 15-minute clocks, Socket.IO, reconnection, PGN | Done (PR 7); games start via admin test games until the scheduler lands |
 | 5 | League and knockout engine | Swiss pairings, standings, qualification, brackets, three-game matchups, Armageddon | Pure engine done (PR 4); wiring to API and workers pending |
 | 6 | Scheduling | Fixed sessions, multiple tournaments, availability, conflicts, auto progression | |
 | 7 | Fair play | Stockfish analysis, reports, admin review, appeals | |

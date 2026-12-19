@@ -7,6 +7,8 @@ import { AdminPage } from './pages/AdminPage.tsx';
 import { PlayPage } from './pages/PlayPage.tsx';
 import { TournamentsPage } from './features/tournaments/TournamentsPage.tsx';
 import { TournamentPage } from './features/tournaments/TournamentPage.tsx';
+import { GamePage } from './features/gameplay/GamePage.tsx';
+import { MyGamesPage } from './features/gameplay/MyGamesPage.tsx';
 
 export function App() {
   return (
@@ -17,6 +19,7 @@ export function App() {
             <nav className="flex items-center gap-5">
               <Link to="/" className="text-xl font-semibold">Chess Tournament</Link>
               <Link to="/tournaments" className="text-sm text-stone-300 hover:text-white">Tournaments</Link>
+              <Link to="/games" className="text-sm text-stone-300 hover:text-white">My games</Link>
               <Link to="/practice" className="text-sm text-stone-300 hover:text-white">Practice board</Link>
             </nav>
             <div className="flex items-center gap-4">
@@ -30,6 +33,8 @@ export function App() {
               <Route path="/tournaments" element={<TournamentsPage />} />
               <Route path="/tournaments/:id" element={<TournamentPage />} />
               <Route path="/practice" element={<PlayPage />} />
+              <Route path="/games" element={<MyGamesPage />} />
+              <Route path="/games/:id" element={<GamePage />} />
               <Route path="/profile" element={<ProfilePage />} />
               <Route path="/admin" element={<AdminPage />} />
               <Route path="*" element={<p className="py-8 text-stone-400">Page not found.</p>} />

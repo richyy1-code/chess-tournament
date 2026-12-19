@@ -124,7 +124,8 @@ export const pairings = pgTable('pairings', {
 
 export const games = pgTable('games', {
   id: id(),
-  pairingId: uuid('pairing_id').notNull().references(() => pairings.id, { onDelete: 'cascade' }),
+  /** Null for friendly (non-tournament) games. */
+  pairingId: uuid('pairing_id').references(() => pairings.id, { onDelete: 'cascade' }),
   sessionId: uuid('session_id').references(() => sessions.id),
   gameNumber: integer('game_number').notNull().default(1),
   kind: gameKind('kind').notNull(),

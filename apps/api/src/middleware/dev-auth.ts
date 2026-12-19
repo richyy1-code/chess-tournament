@@ -16,6 +16,10 @@ export function devAuth(): AuthAdapter {
       const name = parse(req.header('authorization'));
       return name ? `dev_${name}` : null;
     },
+    verifyToken: async (token) => {
+      const name = parse(`Bearer ${token}`);
+      return name ? `dev_${name}` : null;
+    },
     profile: async (authId) => {
       const name = authId.replace(/^dev_/, '');
       return { email: `${name}@dev.local`, username: name };

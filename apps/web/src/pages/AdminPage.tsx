@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Link } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { ApiError, api } from '../lib/api.ts';
 import { btn, btnPrimary, input } from '../components/ui.ts';
 import { useSession } from '../features/authentication/auth.tsx';
@@ -42,6 +42,8 @@ export function AdminPage() {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [reason, setReason] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
+  const [friendly, setFriendly] = useState({ white: '', black: '', minutes: 15, reason: '' });
+  const navigate = useNavigate();
 
   const load = useCallback(() => {
     api<TournamentSummary[]>('/api/admin/tournaments', { token: s.token }).then(setList).catch(() => setList([]));
@@ -104,8 +106,23 @@ export function AdminPage() {
     }
   }
 
+  async function startFriendly(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setMsg(null);
+    try {
+      const v = await api<{ id: string }>('/api/admin/games', { method: 'POST', token: s.token, body: friendly });
+      navigate(`/games/${v.id}`);
+    } catch (err) {
+      setMsg({ ok: false, text: errorText(err) });
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="grid gap-10 py-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+      <div className="flex flex-col gap-10">
       <form onSubmit={create} className="flex flex-col gap-3">
         <h2 className="text-2xl font-semibold">New tournament</h2>
         <label className="flex flex-col gap-1"><span className="text-sm">Name</span>
@@ -131,6 +148,26 @@ export function AdminPage() {
         <button className={btnPrimary} disabled={busy}>Create draft</button>
         {msg && <p role="status" className={msg.ok ? 'text-emerald-400' : 'text-red-400'}>{msg.text}</p>}
       </form>
+      <form onSubmit={startFriendly} className="flex flex-col gap-3">
+        <h2 className="text-xl font-semibold">Start a test game</h2>
+        <p className="text-sm text-stone-400">Starts a game right away between two players who have signed in before. Tournament games will start on schedule once the scheduler is built.</p>
+        <div className="grid grid-cols-2 gap-3">
+          <label className="flex flex-col gap-1"><span className="text-sm">White (username)</span>
+            <input id="f-white" className={input} required value={friendly.white} onChange={(e) => setFriendly({ ...friendly, white: e.target.value.trim() })} />
+          </label>
+          <label className="flex flex-col gap-1"><span className="text-sm">Black (username)</span>
+            <input id="f-black" className={input} required value={friendly.black} onChange={(e) => setFriendly({ ...friendly, black: e.target.value.trim() })} />
+          </label>
+        </div>
+        <label className="flex flex-col gap-1"><span className="text-sm">Minutes per side</span>
+          <input id="f-min" type="number" min={1} max={60} className={input} value={friendly.minutes} onChange={(e) => setFriendly({ ...friendly, minutes: Number(e.target.value) })} />
+        </label>
+        <label className="flex flex-col gap-1"><span className="text-sm">Reason</span>
+          <input id="f-reason" className={input} required minLength={3} value={friendly.reason} onChange={(e) => setFriendly({ ...friendly, reason: e.target.value })} />
+        </label>
+        <button className={btnPrimary} disabled={busy}>Start game</button>
+      </form>
+      </div>
 
       <section>
         <h2 className="text-2xl font-semibold">All tournaments</h2>

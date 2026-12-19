@@ -1,27 +1,15 @@
-import { test, expect, type Page } from '@playwright/test';
-import pg from 'pg';
+import { test, expect } from '@playwright/test';
+import { makeAdmin, signIn } from './helpers.ts';
 
 const run = Math.random().toString(36).slice(2, 7);
 const admin = `admin_${run}`;
-
-async function signIn(page: Page, name: string) {
-  await page.goto('/');
-  const signOut = page.getByRole('button', { name: 'Sign out' });
-  if (await signOut.isVisible()) await signOut.click();
-  await page.getByLabel('Dev user name').fill(name);
-  await page.getByRole('button', { name: 'Dev sign in' }).click();
-  await expect(page.getByRole('link', { name, exact: true })).toBeVisible();
-}
 
 test.beforeAll(async ({ browser }) => {
   // Create the admin's account by signing in once, then promote it in the database
   // (the only way to become an admin, as in production).
   const page = await browser.newPage();
   await signIn(page, admin);
-  const client = new pg.Client({ connectionString: process.env.DATABASE_URL ?? 'postgres://chess:chess@localhost:5432/chess_tournament' });
-  await client.connect();
-  await client.query(`update users set role = 'admin' where username = $1`, [admin]);
-  await client.end();
+  await makeAdmin(admin);
   await page.close();
 });
 

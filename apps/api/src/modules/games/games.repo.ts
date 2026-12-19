@@ -1,0 +1,61 @@
+import { asc, desc, eq, inArray, or } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
+import { schema, type Db } from '@ct/database';
+import type { GameKind, TimeControl } from '@ct/shared-types';
+
+const { games, moves, users } = schema;
+export type GameRow = typeof games.$inferSelect;
+export type MoveRow = typeof moves.$inferSelect;
+
+const w = alias(users, 'w');
+const b = alias(users, 'b');
+
+export async function loadGame(db: Db, id: string) {
+  const [row] = await db
+    .select({ game: games, whiteName: w.username, blackName: b.username })
+    .from(games)
+    .innerJoin(w, eq(w.id, games.whitePlayerId))
+    .innerJoin(b, eq(b.id, games.blackPlayerId))
+    .where(eq(games.id, id));
+  if (!row) return null;
+  const ms = await db.select().from(moves).where(eq(moves.gameId, id)).orderBy(asc(moves.ply));
+  return { ...row, moves: ms };
+}
+
+export async function inProgressGameIds(db: Db): Promise<string[]> {
+  const rows = await db.select({ id: games.id }).from(games).where(eq(games.status, 'in_progress'));
+  return rows.map((r) => r.id);
+}
+
+export async function createGame(
+  db: Db,
+  g: { whitePlayerId: string; blackPlayerId: string; kind: GameKind; timeControl: TimeControl; pairingId?: string; gameNumber?: number; scheduledStart?: Date },
+) {
+  const [row] = await db.insert(games).values({
+    whitePlayerId: g.whitePlayerId,
+    blackPlayerId: g.blackPlayerId,
+    kind: g.kind,
+    timeControl: g.timeControl,
+    pairingId: g.pairingId,
+    gameNumber: g.gameNumber ?? 1,
+    scheduledStart: g.scheduledStart,
+    whiteMs: g.timeControl.white * 1000,
+    blackMs: g.timeControl.black * 1000,
+  }).returning();
+  return row;
+}
+
+export async function usersByName(db: Db, names: string[]) {
+  return db.select({ id: users.id, username: users.username }).from(users).where(inArray(users.username, names));
+}
+
+export async function gamesForPlayer(db: Db, userId: string) {
+  return db
+    .select({ id: games.id, status: games.status, result: games.result, kind: games.kind, white: w.username, black: b.username, startedAt: games.startedAt })
+    .from(games)
+    .innerJoin(w, eq(w.id, games.whitePlayerId))
+    .innerJoin(b, eq(b.id, games.blackPlayerId))
+    .where(or(eq(games.whitePlayerId, userId), eq(games.blackPlayerId, userId)))
+    .orderBy(desc(games.startedAt))
+    .limit(50);
+}

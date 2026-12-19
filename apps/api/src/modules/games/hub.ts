@@ -1,0 +1,350 @@
+import { and, eq } from 'drizzle-orm';
+import { schema, type Db } from '@ct/database';
+import {
+  Game, flagged, msUntilFlag, remaining, startClock, stopClock, switchClock, type ClockState,
+} from '@ct/chess-engine';
+import { RULES, type Color, type GameResult, type GameTermination, type GameView } from '@ct/shared-types';
+import { loadGame, inProgressGameIds, type GameRow } from './games.repo.ts';
+
+const { games, moves } = schema;
+
+export interface HubEvents {
+  /** Broadcast a new state to everyone watching the game. */
+  publish(view: GameView): void;
+}
+
+export class GameError extends Error {
+  code: string;
+  constructor(code: string, message?: string) {
+    super(message ?? code);
+    this.code = code;
+  }
+}
+
+interface Live {
+  row: GameRow;
+  white: { id: string; username: string };
+  black: { id: string; username: string };
+  chess: Game;
+  uci: string[];
+  san: string[];
+  clock: ClockState;
+  flagTimer?: NodeJS.Timeout;
+  connections: Record<Color, number>;
+  disconnect: { color: Color; deadline: number; timer: NodeJS.Timeout } | null;
+}
+
+/**
+ * The authoritative game server (spec §5). One in-memory copy per active
+ * game, persisted on every change; every operation on a game runs one at a
+ * time. Single process for now; a Redis adapter and game ownership come
+ * with scaling work.
+ */
+export class GameHub {
+  private live = new Map<string, Live>();
+  private queues = new Map<string, Promise<unknown>>();
+  private db: Db;
+  private events: HubEvents;
+  private now: () => number;
+  private reconnectMs: number;
+
+  constructor(db: Db, events: HubEvents, opts: { now?: () => number; reconnectMs?: number } = {}) {
+    this.db = db;
+    this.events = events;
+    this.now = opts.now ?? Date.now;
+    this.reconnectMs = opts.reconnectMs ?? RULES.reconnectSeconds * 1000;
+  }
+
+  /** Run `fn` after every earlier operation on the same game. */
+  private serial<T>(gameId: string, fn: () => Promise<T>): Promise<T> {
+    const prev = this.queues.get(gameId) ?? Promise.resolve();
+    const next = prev.then(fn, fn);
+    const tail = next.catch(() => {});
+    this.queues.set(gameId, tail);
+    void tail.then(() => {
+      if (this.queues.get(gameId) === tail) this.queues.delete(gameId);
+    });
+    return next;
+  }
+
+  private async get(gameId: string): Promise<Live> {
+    const cached = this.live.get(gameId);
+    if (cached) return cached;
+    const loaded = await loadGame(this.db, gameId);
+    if (!loaded) throw new GameError('not_found', 'Game not found');
+    const chess = new Game(loaded.game.startingFen);
+    for (const m of loaded.moves) {
+      if (!chess.moveUci(m.uci)) throw new Error(`Corrupt move history in game ${gameId} at ply ${m.ply}`);
+    }
+    const g = loaded.game;
+    const l: Live = {
+      row: g,
+      white: { id: g.whitePlayerId, username: loaded.whiteName },
+      black: { id: g.blackPlayerId, username: loaded.blackName },
+      chess,
+      uci: loaded.moves.map((m) => m.uci),
+      san: loaded.moves.map((m) => m.san),
+      clock: {
+        whiteMs: g.whiteMs,
+        blackMs: g.blackMs,
+        active: g.activeColor,
+        runningSince: g.status === 'in_progress' && g.lastTransitionAt ? g.lastTransitionAt.getTime() : null,
+      },
+      connections: { white: 0, black: 0 },
+      disconnect: null,
+    };
+    this.live.set(gameId, l);
+    if (g.status === 'in_progress') this.armFlag(l);
+    return l;
+  }
+
+  view(l: Live): GameView {
+    return {
+      id: l.row.id,
+      kind: l.row.kind,
+      white: l.white,
+      black: l.black,
+      startingFen: l.row.startingFen,
+      fen: l.chess.fen,
+      moves: [...l.uci],
+      san: [...l.san],
+      status: l.row.status,
+      result: l.row.result,
+      termination: l.row.termination,
+      clock: { ...l.clock },
+      disconnected: l.disconnect ? { color: l.disconnect.color, deadline: l.disconnect.deadline } : null,
+      serverNow: this.now(),
+    };
+  }
+
+  colorOf(l: Live, userId: string): Color | null {
+    return l.white.id === userId ? 'white' : l.black.id === userId ? 'black' : null;
+  }
+
+  // ---------- lifecycle ----------
+
+  /** Start the clocks (at the scheduled time for tournament games). */
+  start(gameId: string): Promise<GameView> {
+    return this.serial(gameId, async () => {
+      const l = await this.get(gameId);
+      if (l.row.status !== 'scheduled') throw new GameError('invalid_status', `Game is ${l.row.status}`);
+      const now = this.now();
+      l.clock = startClock({ white: l.row.whiteMs, black: l.row.blackMs }, now);
+      const [row] = await this.db.update(games).set({
+        status: 'in_progress', startedAt: new Date(now), lastTransitionAt: new Date(now), activeColor: 'white',
+      }).where(eq(games.id, gameId)).returning();
+      l.row = row;
+      this.armFlag(l);
+      // Anyone not connected at the start gets the reconnection window too.
+      for (const c of ['white', 'black'] as const) if (l.connections[c] === 0 && !l.disconnect) this.startDisconnect(l, c);
+      return this.broadcast(l);
+    });
+  }
+
+  /** Reload every in-progress game after a restart and re-arm its timers. */
+  async recover(): Promise<number> {
+    const ids = await inProgressGameIds(this.db);
+    for (const id of ids) {
+      await this.serial(id, async () => {
+        const l = await this.get(id);
+        if (flagged(l.clock, this.now())) {
+          await this.finishOnTime(l);
+          return;
+        }
+        // Nobody is connected yet: everyone gets a fresh reconnection window.
+        this.startDisconnect(l, 'white');
+        this.startDisconnect(l, 'black');
+      });
+    }
+    return ids.length;
+  }
+
+  // ---------- connections ----------
+
+  /** Current state for someone allowed to see the game, without counting a connection. */
+  snapshot(gameId: string, userId: string, isAdmin: boolean): Promise<{ view: GameView; color: Color | null }> {
+    return this.serial(gameId, async () => {
+      const l = await this.get(gameId);
+      const color = this.colorOf(l, userId);
+      if (!color && !isAdmin) throw new GameError('forbidden', 'You are not playing in this game');
+      return { view: this.view(l), color };
+    });
+  }
+
+  /** A socket for `userId` started watching. Returns their colour (null for admins/spectators). */
+  join(gameId: string, userId: string, isAdmin: boolean): Promise<{ view: GameView; color: Color | null }> {
+    return this.serial(gameId, async () => {
+      const l = await this.get(gameId);
+      const color = this.colorOf(l, userId);
+      if (!color && !isAdmin) throw new GameError('forbidden', 'You are not playing in this game');
+      if (color) {
+        l.connections[color]++;
+        if (l.disconnect?.color === color) {
+          clearTimeout(l.disconnect.timer);
+          l.disconnect = null;
+          // The other player may still be away.
+          const other: Color = color === 'white' ? 'black' : 'white';
+          if (l.row.status === 'in_progress' && l.connections[other] === 0) this.startDisconnect(l, other);
+          this.broadcast(l);
+        }
+      }
+      return { view: this.view(l), color };
+    });
+  }
+
+  /** A player's socket went away. The last one starts the 60-second window (spec §4D). */
+  leave(gameId: string, userId: string): Promise<void> {
+    return this.serial(gameId, async () => {
+      const l = this.live.get(gameId);
+      if (!l) return;
+      const color = this.colorOf(l, userId);
+      if (!color) return;
+      l.connections[color] = Math.max(0, l.connections[color] - 1);
+      if (l.connections[color] === 0 && l.row.status === 'in_progress' && !l.disconnect) {
+        this.startDisconnect(l, color);
+        this.broadcast(l);
+      }
+    });
+  }
+
+  private startDisconnect(l: Live, color: Color) {
+    if (l.disconnect) return;
+    const deadline = this.now() + this.reconnectMs;
+    const timer = setTimeout(() => {
+      void this.serial(l.row.id, () => this.abandon(l, color)).catch((e) => console.error('abandon failed', e));
+    }, this.reconnectMs);
+    timer.unref?.();
+    l.disconnect = { color, deadline, timer };
+  }
+
+  private async abandon(l: Live, color: Color) {
+    if (l.row.status !== 'in_progress' || l.disconnect?.color !== color || l.connections[color] > 0) return;
+    l.disconnect = null;
+    const other: Color = color === 'white' ? 'black' : 'white';
+    if (l.connections[other] === 0) {
+      // Both players gone: no winner; an administrator decides (spec §4D).
+      await this.finish(l, '*', 'abandoned', 'aborted');
+      return;
+    }
+    await this.finish(l, color === 'white' ? '0-1' : '1-0', 'abandoned');
+  }
+
+  // ---------- moves ----------
+
+  move(gameId: string, userId: string, ply: number, uci: string): Promise<GameView> {
+    return this.serial(gameId, async () => {
+      const l = await this.get(gameId);
+      if (l.row.status !== 'in_progress') throw new GameError('not_in_progress', 'The game is not in progress');
+      const color = this.colorOf(l, userId);
+      if (!color) throw new GameError('forbidden', 'You are not playing in this game');
+      // Resubmitting the move that was just accepted is harmless: return the current state.
+      if (ply === l.uci.length - 1 && l.uci[ply] === uci && l.clock.active !== color) return this.view(l);
+      if (ply !== l.uci.length) throw new GameError('stale', 'That position is out of date');
+      if (l.clock.active !== color) throw new GameError('not_your_turn', 'It is not your turn');
+
+      const now = this.now();
+      const inc = l.row.timeControl.increment * 1000;
+      const clock = switchClock(l.clock, now, inc);
+      if (!clock) {
+        await this.finishOnTime(l);
+        throw new GameError('flagged', 'Your time ran out');
+      }
+      const san = l.chess.moveUci(uci)?.san;
+      if (!san) throw new GameError('illegal', 'Illegal move');
+
+      try {
+        await this.db.transaction(async (tx) => {
+          await tx.insert(moves).values({
+            gameId, ply: ply + 1, uci, san, fenAfter: l.chess.fen, whiteMs: clock.whiteMs, blackMs: clock.blackMs, playedAt: new Date(now),
+          });
+          await tx.update(games).set({
+            whiteMs: clock.whiteMs, blackMs: clock.blackMs, activeColor: clock.active, lastTransitionAt: new Date(now),
+          }).where(and(eq(games.id, gameId), eq(games.status, 'in_progress')));
+        });
+      } catch (e) {
+        l.chess.undo();
+        throw e;
+      }
+      l.uci.push(uci);
+      l.san.push(san);
+      l.clock = clock;
+      l.row = { ...l.row, whiteMs: clock.whiteMs, blackMs: clock.blackMs, activeColor: clock.active, lastTransitionAt: new Date(now) };
+
+      const end = l.chess.ending();
+      if (end) return this.finish(l, end.result, end.termination);
+      this.armFlag(l);
+      return this.broadcast(l);
+    });
+  }
+
+  resign(gameId: string, userId: string): Promise<GameView> {
+    return this.serial(gameId, async () => {
+      const l = await this.get(gameId);
+      if (l.row.status !== 'in_progress') throw new GameError('not_in_progress', 'The game is not in progress');
+      const color = this.colorOf(l, userId);
+      if (!color) throw new GameError('forbidden', 'You are not playing in this game');
+      return this.finish(l, color === 'white' ? '0-1' : '1-0', 'resignation');
+    });
+  }
+
+  // ---------- endings ----------
+
+  private armFlag(l: Live) {
+    clearTimeout(l.flagTimer);
+    const ms = msUntilFlag(l.clock, this.now());
+    if (!Number.isFinite(ms)) return;
+    l.flagTimer = setTimeout(() => {
+      void this.serial(l.row.id, async () => {
+        if (l.row.status === 'in_progress' && flagged(l.clock, this.now())) await this.finishOnTime(l);
+        else if (l.row.status === 'in_progress') this.armFlag(l);
+      }).catch((e) => console.error('flag check failed', e));
+    }, ms + 5);
+    l.flagTimer.unref?.();
+  }
+
+  /** The server decides time-outs (spec §4A). */
+  private finishOnTime(l: Live) {
+    return this.finish(l, l.clock.active === 'white' ? '0-1' : '1-0', 'timeout');
+  }
+
+  private async finish(l: Live, result: GameResult, termination: GameTermination, status: 'completed' | 'aborted' = 'completed') {
+    const now = this.now();
+    clearTimeout(l.flagTimer);
+    if (l.disconnect) clearTimeout(l.disconnect.timer);
+    l.disconnect = null;
+    l.clock = stopClock(l.clock, now);
+    // A flag can't leave negative time on the record.
+    const r = remaining(l.clock, now);
+    l.chess.setHeader('White', l.white.username);
+    l.chess.setHeader('Black', l.black.username);
+    l.chess.setHeader('Result', result);
+    l.chess.setHeader('Termination', termination);
+    if (l.row.startedAt) l.chess.setHeader('Date', l.row.startedAt.toISOString().slice(0, 10).replace(/-/g, '.'));
+    const tc = l.row.timeControl;
+    l.chess.setHeader('TimeControl', `${tc.white}+${tc.increment}`);
+    const [row] = await this.db.update(games).set({
+      status, result, termination, finalFen: l.chess.fen, pgn: l.chess.pgn(),
+      whiteMs: r.white, blackMs: r.black, endedAt: new Date(now),
+    }).where(eq(games.id, l.row.id)).returning();
+    l.row = row;
+    const view = this.broadcast(l);
+    // Keep finished games around briefly so late joiners see the result, then drop them.
+    setTimeout(() => this.live.delete(l.row.id), 60_000).unref?.();
+    return view;
+  }
+
+  private broadcast(l: Live): GameView {
+    const v = this.view(l);
+    this.events.publish(v);
+    return v;
+  }
+
+  /** Stop all timers (tests and shutdown). */
+  close() {
+    for (const l of this.live.values()) {
+      clearTimeout(l.flagTimer);
+      if (l.disconnect) clearTimeout(l.disconnect.timer);
+    }
+    this.live.clear();
+  }
+}

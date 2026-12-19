@@ -14,6 +14,7 @@ const identities = new Map<string, IdentityProfile>();
 const fakeAuth: AuthAdapter = {
   middleware: (_req, _res, next) => next(),
   authId: (req) => req.header('x-test-auth') ?? null,
+  verifyToken: async (t) => t,
   profile: async (id) => {
     const p = identities.get(id);
     if (!p) throw new Error('unknown identity');

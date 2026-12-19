@@ -3,7 +3,9 @@ import { Redis } from 'ioredis';
 import { createDb, pingDb } from '@ct/database';
 import { createApp } from './app.ts';
 import { corsOrigins, loadEnv } from './env.ts';
-import { createSocketServer } from './sockets/index.ts';
+import { createSocketServer, roomFor, type IO } from './sockets/index.ts';
+import { GameHub } from './modules/games/hub.ts';
+import { ensureUser } from './modules/users/users.service.ts';
 import { disabledAuth } from './middleware/auth.ts';
 import { clerkAuth } from './middleware/clerk.ts';
 import { devAuth } from './middleware/dev-auth.ts';
@@ -17,10 +19,13 @@ const origins = corsOrigins(env);
 const auth = env.DEV_AUTH ? devAuth() : env.CLERK_SECRET_KEY ? clerkAuth() : disabledAuth;
 if (env.DEV_AUTH) console.warn('DEV_AUTH is on: anyone can sign in as anyone. Development only.');
 else if (!env.CLERK_SECRET_KEY) console.warn('CLERK_SECRET_KEY not set: sign-in is disabled.');
+let io: IO | null = null;
+const hub = new GameHub(db, { publish: (view) => io?.to(roomFor(view.id)).emit('game:state', view) });
 const app = createApp({
   corsOrigins: origins,
   db,
   auth,
+  hub,
   checkDatabase: () => pingDb(db),
   checkRedis: redis
     ? async () => {
@@ -35,13 +40,21 @@ const app = createApp({
 });
 
 const http = createServer(app);
-const io = createSocketServer(http, origins);
+io = createSocketServer(http, {
+  corsOrigins: origins,
+  auth,
+  resolve: (authId) => ensureUser(db, authId, () => auth.profile(authId)),
+  hub,
+});
 
+const recovered = await hub.recover();
+if (recovered) console.log(`recovered ${recovered} in-progress game(s)`);
 http.listen(env.PORT, () => console.log(`api listening on :${env.PORT}`));
 
 async function shutdown(signal: string) {
   console.log(`${signal}: shutting down`);
-  io.close();
+  hub.close();
+  io?.close();
   http.close();
   await Promise.allSettled([pool.end(), redis?.quit()]);
   process.exit(0);
