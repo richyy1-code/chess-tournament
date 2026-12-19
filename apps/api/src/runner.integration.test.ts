@@ -21,13 +21,15 @@ describe.skipIf(!url)('tournament runner (integration): a full tournament with n
     let seed = 7;
     const rng = () => ((seed = (seed * 1664525 + 1013904223) % 2 ** 32) / 2 ** 32);
     const hub = new GameHub(db, { publish: () => {} }, { now: () => now });
-    const runner = new TournamentRunner(db, hub, { now: () => now, rng });
+    const scope: string[] = [];
+    const runner = new TournamentRunner(db, hub, { now: () => now, rng, only: () => scope });
 
     const admin = await ensureUser(db, `r_admin_${run}`, async () => ({ email: `r_admin_${run}@test.local`, username: `r_admin_${run}` }));
     const t = await createTournament(db, admin.id, {
       name: `Runner ${run}`, maxParticipants: 8,
       registrationClosesAt: new Date(start - 30 * MIN).toISOString(), startsAt: new Date(start).toISOString(),
     });
+    scope.push(t.id);
     await openRegistration(db, admin.id, t.id, 'test');
     const players = [];
     for (let i = 0; i < 6; i++) {
@@ -141,12 +143,14 @@ describe.skipIf(!url)('tournament runner (integration): a full tournament with n
     const start = Date.UTC(2032, 0, 1, 10) + Math.floor(Math.random() * 1000) * 24 * 60 * MIN;
     let now = start - 60 * MIN;
     const hub = new GameHub(db, { publish: () => {} }, { now: () => now });
-    const runner = new TournamentRunner(db, hub, { now: () => now });
+    const scope: string[] = [];
+    const runner = new TournamentRunner(db, hub, { now: () => now, only: () => scope });
     const admin = await ensureUser(db, `r2_admin_${run}`, async () => ({ email: `r2_admin_${run}@test.local`, username: `r2_admin_${run}` }));
     const t = await createTournament(db, admin.id, {
       name: `Small ${run}`, maxParticipants: 8,
       registrationClosesAt: new Date(start - 30 * MIN).toISOString(), startsAt: new Date(start).toISOString(),
     });
+    scope.push(t.id);
     await openRegistration(db, admin.id, t.id, 'test');
     for (let i = 0; i < 3; i++) {
       const u = await ensureUser(db, `r2_p${i}_${run}`, async () => ({ email: `r2_p${i}_${run}@test.local`, username: `r2_p${i}_${run}` }));

@@ -35,10 +35,13 @@ export class TournamentRunner {
   private running: Promise<void> | null = null;
   private again = false;
   private timer?: NodeJS.Timeout;
+  private only?: () => string[];
 
-  constructor(db: Db, hub: GameHub, opts: { now?: () => number; rng?: () => number } = {}) {
+  /** `only` limits the runner to some tournaments (tests share one database). */
+  constructor(db: Db, hub: GameHub, opts: { now?: () => number; rng?: () => number; only?: () => string[] } = {}) {
     this.db = db;
     this.hub = hub;
+    this.only = opts.only;
     this.now = opts.now ?? Date.now;
     this.rng = opts.rng ?? Math.random;
   }
@@ -76,7 +79,9 @@ export class TournamentRunner {
     const now = new Date(this.now());
     const active = await this.db.select().from(tournaments)
       .where(inArray(tournaments.status, ['registration_open', 'registration_closed', 'league', 'knockout']));
+    const only = this.only?.();
     for (const t of active) {
+      if (only && !only.includes(t.id)) continue;
       try {
         await this.advance(t, now);
       } catch (e) {
