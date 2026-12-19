@@ -1,6 +1,8 @@
 import { SignInButton, UserButton } from '@clerk/react';
 import { Link } from 'react-router';
 import { useState, type FormEvent } from 'react';
+import { ShieldCheck } from 'lucide-react';
+import { btn, btnPrimary } from '../../components/ui.ts';
 import { useSession } from './auth.tsx';
 
 function DevSignIn({ signIn }: { signIn(name: string): void }) {
@@ -11,10 +13,25 @@ function DevSignIn({ signIn }: { signIn(name: string): void }) {
   };
   return (
     <form onSubmit={submit} className="flex items-center gap-2 text-sm">
-      <input id="dev-user" aria-label="Dev user name" placeholder="dev user" value={name} onChange={(e) => setName(e.target.value)}
-        className="w-28 rounded-md border border-stone-600 bg-stone-800 px-2 py-1" />
-      <button className="rounded-md bg-amber-500 px-3 py-1 font-semibold text-stone-900">Dev sign in</button>
+      <input id="dev-user" aria-label="Dev user name" placeholder="Name" value={name} onChange={(e) => setName(e.target.value)}
+        className="h-11 w-28 rounded-xl border border-white/10 bg-white/5 px-3" />
+      <button className={btnPrimary}>Dev sign in</button>
     </form>
+  );
+}
+
+function Signed({ children }: { children: React.ReactNode }) {
+  const s = useSession();
+  return (
+    <div className="flex items-center gap-2 text-sm">
+      {s.me?.role === 'admin' && (
+        <Link to="/admin" className="chip h-9 border-fuchsia-400/30 bg-fuchsia-500/10 px-3 text-fuchsia-200 hover:bg-fuchsia-500/20">
+          <ShieldCheck className="size-4" />Admin
+        </Link>
+      )}
+      <Link to="/profile" className="rounded-full px-3 py-2 font-medium text-zinc-200 hover:bg-white/10">{s.me?.username ?? 'Profile'}</Link>
+      {children}
+    </div>
   );
 }
 
@@ -23,26 +40,14 @@ export function AccountMenu() {
   if (!s.enabled) return null;
   if (s.dev) {
     if (!s.signedIn) return <DevSignIn signIn={s.dev.signIn} />;
-    return (
-      <div className="flex items-center gap-3 text-sm">
-        {s.me?.role === 'admin' && <Link to="/admin" className="text-amber-300 hover:underline">Admin</Link>}
-        <Link to="/profile" className="hover:underline">{s.me?.username ?? 'Profile'}</Link>
-        <button onClick={s.dev.signOut} className="text-stone-400 hover:text-white">Sign out</button>
-      </div>
-    );
+    return <Signed><button onClick={s.dev.signOut} className={btn}>Sign out</button></Signed>;
   }
   if (!s.signedIn) {
     return (
       <SignInButton mode="modal">
-        <button className="rounded-md bg-amber-500 px-3 py-1.5 text-sm font-semibold text-stone-900 hover:bg-amber-400">Sign in</button>
+        <button className={btnPrimary}>Sign in</button>
       </SignInButton>
     );
   }
-  return (
-    <div className="flex items-center gap-3 text-sm">
-      {s.me?.role === 'admin' && <Link to="/admin" className="text-amber-300 hover:underline">Admin</Link>}
-      <Link to="/profile" className="hover:underline">{s.me?.username ?? 'Profile'}</Link>
-      <UserButton />
-    </div>
-  );
+  return <Signed><UserButton /></Signed>;
 }

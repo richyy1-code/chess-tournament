@@ -4,7 +4,9 @@ import type { Config } from 'chessground/config';
 import type { Key } from 'chessground/types';
 import { Game, type Promo } from '@ct/chess-engine';
 import type { GameView } from '@ct/shared-types';
-import { btn } from '../../components/ui.ts';
+import { Check, Flag, Handshake } from 'lucide-react';
+import { btn, btnDanger, btnPrimary } from '../../components/ui.ts';
+import { SwapIcon, usePulse, useRubberBand } from '../../components/motion.tsx';
 import { useSession } from '../authentication/auth.tsx';
 import { Board } from './Board.tsx';
 import { Clock, Countdown } from './Clock.tsx';
@@ -18,7 +20,7 @@ const TERMINATION: Record<string, string> = {
 };
 
 function resultText(v: GameView) {
-  if (v.status === 'aborted') return 'Game aborted: both players disconnected. An administrator will review it.';
+  if (v.status === 'aborted') return 'Game aborted. An admin will review it.';
   const how = v.termination ? ` ${TERMINATION[v.termination]}` : '';
   if (v.result === '1-0') return `${v.white.username} wins${how}.`;
   if (v.result === '0-1') return `${v.black.username} wins${how}.`;
@@ -32,6 +34,9 @@ export function GamePage() {
   const [pending, setPending] = useState<[string, string] | null>(null);
   const [moveError, setMoveError] = useState<string | null>(null);
   const [confirmResign, setConfirmResign] = useState(false);
+  const [offered, setOffered] = useState(false);
+  const pulse = usePulse();
+  const movesRef = useRubberBand<HTMLOListElement>();
 
   // Local rules copy for legal-move hints; the server still decides.
   const local = useMemo(() => {
@@ -84,9 +89,9 @@ export function GamePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [v, local, g.color, myTurn]);
 
-  if (!s.signedIn) return <p className="py-8 text-stone-400">Sign in to open this game.</p>;
-  if (g.error) return <p className="py-8 text-red-400">{g.error}</p>;
-  if (!v || !local) return <p className="py-8 text-stone-400">Connecting to the game…</p>;
+  if (!s.signedIn) return <p className="py-16 text-center text-zinc-400">Sign in to open this game.</p>;
+  if (g.error) return <p className="py-16 text-center text-rose-300">{g.error}</p>;
+  if (!v || !local) return <div className="mx-auto aspect-square w-[min(92vw,600px,calc(100dvh-15rem))] min-w-72 animate-pulse rounded-xl bg-white/5" />;
 
   const flip = g.color === 'black';
   const top = flip ? 'white' : 'black';
@@ -95,9 +100,13 @@ export function GamePage() {
   for (let i = 0; i < v.san.length; i += 2) rows.push(`${v.san[i]}  ${v.san[i + 1] ?? ''}`);
   const meAway = v.disconnected && v.disconnected.color === g.color;
 
+  const myOffer = v.drawOffer === g.color || offered;
+  const theirOffer = !!g.color && !!v.drawOffer && v.drawOffer !== g.color;
+  const live = v.status === 'in_progress';
+
   return (
-    <div className="flex flex-wrap items-start justify-center gap-6 py-4">
-      <div className="flex w-[min(92vw,600px)] flex-col gap-2">
+    <div className="flex flex-wrap items-start justify-center gap-6">
+      <div className="flex w-[min(92vw,600px,calc(100dvh-15rem))] min-w-72 flex-col gap-3">
         <Clock view={v} side={top} skew={g.skew} label={v[top].username} />
         <div className="relative">
           <Board config={config} />
@@ -114,55 +123,72 @@ export function GamePage() {
         </div>
         <Clock view={v} side={bottom} skew={g.skew} label={v[bottom].username} />
       </div>
-      <aside className="flex w-72 flex-col gap-3">
-        <p className="text-sm text-stone-400">
-          {v.kind === 'friendly' ? 'Friendly game' : `${v.kind[0].toUpperCase()}${v.kind.slice(1)} game`} · {g.color ? `You play ${g.color}` : 'Watching'}
-        </p>
-        {g.conn !== 'online' && <p role="status" className="rounded-md bg-red-900/60 p-2 text-sm">Connection lost. Reconnecting… your clock keeps running.</p>}
-        {v.status === 'in_progress' ? (
-          <p className="text-lg font-semibold" role="status">{myTurn ? 'Your move.' : g.color ? "Opponent's move." : `${v.clock.active === 'white' ? 'White' : 'Black'} to move.`}</p>
-        ) : v.status === 'scheduled' ? (
-          <p className="text-lg font-semibold">The game hasn't started yet.</p>
-        ) : (
-          <p className="rounded-md bg-stone-800 p-3 text-lg font-semibold" role="status">{resultText(v)}</p>
-        )}
-        {v.disconnected && !meAway && (
-          <p className="rounded-md bg-amber-900/50 p-2 text-sm">
-            {v[v.disconnected.color].username} disconnected. They forfeit in <Countdown deadline={v.disconnected.deadline} skew={g.skew} /> s unless they return.
-          </p>
-        )}
-        {moveError && <p className="text-sm text-red-400">{moveError}</p>}
-        {g.color && v.status === 'in_progress' && v.drawOffer && v.drawOffer !== g.color && (
-          <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm" role="alert">
-            <p className="font-semibold">{v[v.drawOffer].username} offers a draw.</p>
-            <div className="mt-2 flex gap-2">
-              <button className={btn} onClick={() => void draw(() => g.respondDraw(true))}>Accept draw</button>
+      <aside className="flex w-full max-w-sm flex-col gap-3 lg:w-80">
+        <div className="flex items-center gap-2">
+          <span className="chip capitalize">{v.kind === 'friendly' ? 'Friendly' : v.kind}</span>
+          <span className="chip">{g.color ? `You play ${g.color}` : 'Watching'}</span>
+        </div>
+        {g.conn !== 'online' && <p role="status" className="rounded-xl border border-rose-400/30 bg-rose-500/15 p-3 text-sm text-rose-100">Reconnecting… your clock keeps running.</p>}
+
+        <div className={`card p-4 transition-all duration-500 ${myTurn ? 'spotlight border-fuchsia-400/40' : ''}`}>
+          {live ? (
+            <p className="text-xl font-semibold" role="status">{myTurn ? 'Your move.' : g.color ? "Opponent's move." : `${v.clock.active === 'white' ? 'White' : 'Black'} to move.`}</p>
+          ) : v.status === 'scheduled' ? (
+            <p className="text-xl font-semibold">Starts soon.</p>
+          ) : (
+            <p className="text-xl font-semibold" role="status"><span className="text-gradient">{resultText(v)}</span></p>
+          )}
+          {v.disconnected && !meAway && (
+            <p className="mt-2 text-sm text-amber-200">
+              {v[v.disconnected.color].username} disconnected. Forfeit in <Countdown deadline={v.disconnected.deadline} skew={g.skew} />s.
+            </p>
+          )}
+          {moveError && <p className="mt-2 text-sm text-rose-300">{moveError}</p>}
+        </div>
+
+        {live && theirOffer && (
+          <div className="reveal rounded-2xl border border-fuchsia-400/40 bg-linear-to-br from-violet-600/30 to-pink-600/20 p-4" role="alert">
+            <p className="font-semibold">{v[v.drawOffer!].username} offers a draw.</p>
+            {v.kind === 'armageddon' && <p className="mt-1 text-xs text-zinc-300">A draw means Black wins the match.</p>}
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              <button className={btnPrimary} onClick={() => void draw(() => g.respondDraw(true))}>Accept draw</button>
               <button className={btn} onClick={() => void draw(() => g.respondDraw(false))}>Decline</button>
             </div>
-            {v.kind === 'armageddon' && <p className="mt-2 text-xs text-stone-300">Armageddon: a draw means Black wins the match.</p>}
           </div>
         )}
-        {!g.color && v.status === 'in_progress' && v.drawOffer && (
-          <p className="text-sm text-stone-400">{v[v.drawOffer].username} has offered a draw.</p>
-        )}
-        {g.color && v.status === 'in_progress' && !(v.drawOffer && v.drawOffer !== g.color) && (
-          v.drawOffer === g.color
-            ? <p className="text-sm text-stone-400" role="status">Draw offered. Waiting for your opponent.</p>
-            : <button className={btn} onClick={() => void draw(() => g.offerDraw())}>Offer draw</button>
-        )}
-        {g.color && v.status === 'in_progress' && (
-          confirmResign ? (
-            <div className="flex gap-2">
-              <button className={`${btn} border-red-500 text-red-300`} onClick={() => { setConfirmResign(false); void g.resign(); }}>Confirm resign</button>
-              <button className={btn} onClick={() => setConfirmResign(false)}>Keep playing</button>
+        {!g.color && live && v.drawOffer && <p className="text-sm text-zinc-400">{v[v.drawOffer].username} has offered a draw.</p>}
+
+        {g.color && live && (
+          <div className="grid grid-cols-2 gap-2">
+            {!theirOffer && (
+              <button key={pulse.key} className={`${btn} ${pulse.className}`} disabled={myOffer}
+                onClick={() => {
+                  // Show the offer at once; undo it if the server says no.
+                  setOffered(true);
+                  pulse.pulse();
+                  void draw(() => g.offerDraw()).finally(() => setOffered(false));
+                }}>
+                <SwapIcon on={myOffer} a={<Handshake className="size-4" />} b={<Check className="size-4" />} />
+                {myOffer ? 'Draw offered' : 'Offer draw'}
+              </button>
+            )}
+            {/* Expand the same element: the resign button grows into the confirmation. */}
+            <div className={`grid transition-all duration-500 ease-(--ease-out-expo) ${theirOffer ? 'col-span-2' : ''} ${confirmResign ? 'col-span-2 grid-cols-2 gap-2' : 'grid-cols-1'}`}>
+              {confirmResign ? (
+                <>
+                  <button className={`${btnDanger} reveal`} onClick={() => { setConfirmResign(false); void g.resign(); }}>Confirm resign</button>
+                  <button className={`${btn} reveal`} onClick={() => setConfirmResign(false)}>Keep playing</button>
+                </>
+              ) : (
+                <button className={btn} onClick={() => setConfirmResign(true)}><Flag className="size-4" />Resign</button>
+              )}
             </div>
-          ) : (
-            <button className={btn} onClick={() => setConfirmResign(true)}>Resign</button>
-          )
+          </div>
         )}
+
         {rows.length > 0 && (
-          <ol className="max-h-96 list-decimal overflow-y-auto rounded-md bg-stone-800 py-2 pl-9 font-mono text-sm">
-            {rows.map((r, i) => <li key={i} className="whitespace-pre">{r}</li>)}
+          <ol ref={movesRef} className="card max-h-96 list-decimal overflow-y-auto py-3 pl-10 pr-3 font-mono text-sm marker:text-zinc-500">
+            {rows.map((r, i) => <li key={i} className="whitespace-pre py-0.5">{r}</li>)}
           </ol>
         )}
       </aside>

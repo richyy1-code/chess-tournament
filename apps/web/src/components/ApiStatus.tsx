@@ -1,19 +1,21 @@
 import { useHealth } from '../hooks/useHealth.ts';
 
+/** A small status dot; the label is for screen readers and the tooltip. */
 export function ApiStatus() {
   const s = useHealth();
   const [dot, label] =
     s.kind === 'loading'
-      ? ['bg-stone-500', 'Checking server…']
+      ? ['bg-zinc-500', 'Checking server']
       : s.kind === 'offline'
-        ? ['bg-red-500', 'Server offline']
+        ? ['bg-rose-500', 'Server offline']
         : s.health.status === 'ok'
-          ? ['bg-emerald-500', 'Server online']
-          : ['bg-amber-500', 'Server degraded'];
+          ? ['bg-emerald-400', 'Server online']
+          : ['bg-amber-400', 'Server degraded'];
   return (
-    <span className="flex items-center gap-2 text-sm text-stone-300" role="status">
-      <span className={`size-2.5 rounded-full ${dot}`} aria-hidden />
-      {label}
+    <span className="relative flex size-2.5" role="status" title={label}>
+      {s.kind !== 'loading' && s.kind !== 'offline' && <span className={`absolute inline-flex size-full animate-ping rounded-full opacity-60 ${dot}`} />}
+      <span className={`relative inline-flex size-2.5 rounded-full ${dot}`} />
+      <span className="sr-only">{label}</span>
     </span>
   );
 }
