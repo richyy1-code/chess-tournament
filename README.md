@@ -44,7 +44,7 @@ npm run admin:grant -w @ct/api -- --email you@example.com --reason "Founding adm
 ## Deploying
 
 - **CI:** every PR typechecks, migrates a fresh Postgres, runs the tests and builds.
-- **Render:** `render.yaml` is a Blueprint for the API, worker, web app, Postgres and Redis.
+- **Render:** `render.yaml` is a free-plan Blueprint for the API and Postgres. The website stays on GitHub Pages. `.github/workflows/keepalive.yml` pings the API every 10 minutes so the free instance doesn't sleep.
 - **GitHub Pages:** pushes to `main` publish the web build (the practice board) via `.github/workflows/deploy.yml`.
 
 ## License
