@@ -9,15 +9,20 @@ import { ensureUser } from './modules/users/users.service.ts';
 import { optionalUser, requireAdmin, requireUser, type AuthAdapter } from './middleware/auth.ts';
 import { adminTournamentsRouter, playerTournamentsRouter, publicTournamentsRouter } from './modules/tournaments/tournaments.routes.ts';
 import { errorHandler, notFound } from './middleware/errors.ts';
+import { adminGamesRouter, gamesRouter, myGamesRoute } from './modules/games/games.routes.ts';
+import type { GameHub } from './modules/games/hub.ts';
 
 export interface AppDeps extends HealthDeps {
   corsOrigins: string[];
   db: Db;
   auth: AuthAdapter;
+  /** Optional so tests that don't play games can skip it. */
+  hub?: GameHub;
 }
 
 /** Build the Express app. Kept free of global state so tests can inject fakes. */
 export function createApp(deps: AppDeps) {
+  const resolveUser = (authId: string) => ensureUser(deps.db, authId, () => deps.auth.profile(authId));
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
@@ -28,9 +33,14 @@ export function createApp(deps: AppDeps) {
   app.use('/api/health', healthRouter(deps));
 
   app.use(deps.auth.middleware);
-  const resolve = (authId: string) => ensureUser(deps.db, authId, () => deps.auth.profile(authId));
+  const resolve = resolveUser;
   const signedIn = requireUser(deps.auth, resolve);
+  app.use('/api/me/games', signedIn, myGamesRoute(deps.db));
   app.use('/api/me', signedIn, meRouter(deps.db));
+  if (deps.hub) {
+    app.use('/api/games', signedIn, gamesRouter(deps.hub));
+    app.use('/api/admin/games', signedIn, requireAdmin, adminGamesRouter(deps.db, deps.hub));
+  }
   app.use('/api/tournaments', playerTournamentsRouter(deps.db, signedIn), publicTournamentsRouter(deps.db, optionalUser(deps.auth, resolve)));
   app.use('/api/admin/tournaments', signedIn, requireAdmin, adminTournamentsRouter(deps.db));
   app.use('/api/admin', signedIn, requireAdmin, adminRouter());

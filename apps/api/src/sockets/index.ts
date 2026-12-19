@@ -1,16 +1,110 @@
 import type { Server as HttpServer } from 'node:http';
-import { Server } from 'socket.io';
-import type { ClientToServerEvents, ServerToClientEvents } from '@ct/shared-types';
+import { Server, type Socket } from 'socket.io';
+import { z } from 'zod';
+import type { ClientToServerEvents, ServerToClientEvents, Ack } from '@ct/shared-types';
+import type { AuthAdapter, ResolveUser, CurrentUser } from '../middleware/auth.ts';
+import { GameError, GameHub } from '../modules/games/hub.ts';
 
-export type IO = Server<ClientToServerEvents, ServerToClientEvents>;
+export type IO = Server<ClientToServerEvents, ServerToClientEvents, Record<string, never>, { user?: CurrentUser; games: Set<string> }>;
+type Sock = Socket<ClientToServerEvents, ServerToClientEvents, Record<string, never>, { user?: CurrentUser; games: Set<string> }>;
 
-export function createSocketServer(http: HttpServer, corsOrigins: string[]): IO {
-  const io: IO = new Server(http, { cors: { origin: corsOrigins, credentials: true } });
-  io.on('connection', (socket) => {
+const room = (gameId: string) => `game:${gameId}`;
+const gameId = z.uuid();
+const moveInput = z.object({ gameId, ply: z.int().min(0).max(2000), uci: z.string().regex(/^[a-h][1-8][a-h][1-8][qrbn]?$/) });
+
+function fail(ack: unknown, e: unknown) {
+  if (typeof ack !== 'function') return;
+  if (e instanceof GameError) (ack as Ack)({ ok: false, error: e.code, message: e.message });
+  else {
+    console.error(e);
+    (ack as Ack)({ ok: false, error: 'internal_error' });
+  }
+}
+
+export function createSocketServer(
+  http: HttpServer,
+  deps: { corsOrigins: string[]; auth: AuthAdapter; resolve: ResolveUser; hub: GameHub },
+): IO {
+  const io: IO = new Server(http, { cors: { origin: deps.corsOrigins, credentials: true } });
+  const hub = deps.hub;
+
+  // Sign-in is optional for the connection itself; game actions need it.
+  io.use(async (socket, next) => {
+    socket.data.games = new Set();
+    const token = (socket.handshake.auth as { token?: unknown })?.token;
+    if (typeof token === 'string' && token) {
+      try {
+        const authId = await deps.auth.verifyToken(token);
+        if (authId) socket.data.user = await deps.resolve(authId);
+      } catch (e) {
+        return next(e as Error);
+      }
+    }
+    next();
+  });
+
+  io.on('connection', (socket: Sock) => {
     socket.emit('server:hello', { time: new Date().toISOString() });
     socket.on('client:ping', (ack) => {
       if (typeof ack === 'function') ack({ time: new Date().toISOString() });
     });
+
+    socket.on('game:join', async (data, ack) => {
+      try {
+        const user = socket.data.user;
+        if (!user) throw new GameError('unauthenticated', 'Sign in to join games');
+        const id = gameId.parse(data?.gameId);
+        if (socket.data.games.has(id)) return ack({ ok: true, ...(await hub.snapshot(id, user.id, user.role === 'admin')) });
+        const res = await hub.join(id, user.id, user.role === 'admin');
+        socket.data.games.add(id);
+        await socket.join(room(id));
+        ack({ ok: true, ...res });
+      } catch (e) {
+        fail(ack, e instanceof z.ZodError ? new GameError('invalid', 'Invalid request') : e);
+      }
+    });
+
+    socket.on('game:leave', async (data) => {
+      const id = data?.gameId;
+      if (typeof id !== 'string' || !socket.data.games.has(id) || !socket.data.user) return;
+      socket.data.games.delete(id);
+      await socket.leave(room(id));
+      await hub.leave(id, socket.data.user.id);
+    });
+
+    socket.on('game:move', async (data, ack) => {
+      try {
+        const user = socket.data.user;
+        if (!user) throw new GameError('unauthenticated', 'Sign in to play');
+        const m = moveInput.parse(data);
+        if (!socket.data.games.has(m.gameId)) throw new GameError('not_joined', 'Join the game first');
+        ack({ ok: true, view: await hub.move(m.gameId, user.id, m.ply, m.uci) });
+      } catch (e) {
+        fail(ack, e instanceof z.ZodError ? new GameError('invalid', 'Invalid move format') : e);
+      }
+    });
+
+    socket.on('game:resign', async (data, ack) => {
+      try {
+        const user = socket.data.user;
+        if (!user) throw new GameError('unauthenticated', 'Sign in to play');
+        const id = gameId.parse(data?.gameId);
+        if (!socket.data.games.has(id)) throw new GameError('not_joined', 'Join the game first');
+        await hub.resign(id, user.id);
+        ack({ ok: true });
+      } catch (e) {
+        fail(ack, e instanceof z.ZodError ? new GameError('invalid', 'Invalid request') : e);
+      }
+    });
+
+    socket.on('disconnect', () => {
+      const user = socket.data.user;
+      if (!user) return;
+      for (const id of socket.data.games) void hub.leave(id, user.id).catch((e) => console.error(e));
+    });
   });
+
   return io;
 }
+
+export const roomFor = room;

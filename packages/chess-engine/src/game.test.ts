@@ -44,3 +44,16 @@ describe('Game', () => {
     expect(g.lastMove()).toEqual(['g8', 'f6']);
   });
 });
+
+describe('Game (server helpers)', () => {
+  it('plays UCI moves and reports endings', () => {
+    const g = new Game();
+    for (const m of ['f2f3', 'e7e5', 'g2g4']) expect(g.moveUci(m)).not.toBeNull();
+    expect(g.moveUci('zz')).toBeNull();
+    expect(g.moveUci('e1e5')).toBeNull();
+    expect(g.ending()).toBeNull();
+    g.moveUci('d8h4');
+    expect(g.ending()).toEqual({ result: '0-1', termination: 'checkmate' });
+    expect(g.ply).toBe(4);
+  });
+});

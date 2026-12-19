@@ -24,7 +24,14 @@ Socket.IO at `/socket.io`. Event types are in `packages/shared-types`.
 | Direction | Event | Payload |
 |---|---|---|
 | server → client | `server:hello` | `{ time }` on connect |
+| server → client | `game:state` | `GameView` after every change, to everyone in the game's room |
 | client → server | `client:ping` | ack `{ time }` |
+| client → server | `game:join` | `{ gameId }` → ack `{ ok, view, color }`. Players and admins only |
+| client → server | `game:leave` | `{ gameId }` |
+| client → server | `game:move` | `{ gameId, ply, uci }` → ack `{ ok, view }` or `{ ok: false, error }` |
+| client → server | `game:resign` | `{ gameId }` → ack |
+
+Sockets authenticate with `auth: { token }` in the handshake, using the same token as REST. Move errors are `illegal`, `not_your_turn`, `stale` (the position changed; `ply` must equal the number of moves played), `not_in_progress`, `flagged` and `forbidden`. Resubmitting the move just accepted returns the current state and doesn't create a duplicate. The `moves (game_id, ply)` primary key backs this up.
 
 ## Authentication
 
@@ -96,3 +103,20 @@ Every action body includes `reason` (3 to 500 chars), which is written to `audit
 ## Development sign-in
 
 With `DEV_AUTH=true` (refused when `NODE_ENV=production`), `Authorization: Bearer dev:<name>` signs in as `<name>`. The web app offers a name box when built in dev mode with `VITE_DEV_AUTH=true`. Browser tests (`npm run test:e2e`) use this.
+
+
+## Games
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/api/games/:id` | `{ view, color }` for a player or admin |
+| GET | `/api/me/games` | The signed-in user's last 50 games |
+| POST | `/api/admin/games` | Admin: `{ white, black, minutes?, reason }` (usernames). Starts a friendly test game now |
+
+### How the game server works
+
+- **Authority.** `GameHub` keeps one in-memory copy of each active game and runs operations on a game one at a time. A move is validated with chess.js and charged on the server clock (`packages/chess-engine/src/clock.ts`), then saved (the move row and the clock fields together) before it's broadcast. Browsers draw clocks from `{ whiteMs, blackMs, active, runningSince, serverNow }` and never report time.
+- **Time-outs.** A server timer fires when the side to move reaches zero, and the server records the loss.
+- **Disconnections.** When a player's last socket closes, a 60-second window starts and their clock keeps running. If they rejoin, the window clears. If not, the opponent wins by abandonment. If both players are gone, the game is `aborted` with no result, for an admin to review. Players who aren't connected when a game starts get the same window.
+- **Restarts.** On boot the API reloads every in-progress game from the database, replays its moves, re-arms the clocks and gives both players a fresh reconnection window. A flag that fell during the downtime is processed immediately.
+- **Scaling.** For now, everything runs in a single API process. Running several instances will need the Socket.IO Redis adapter and per-game ownership.

@@ -48,7 +48,8 @@ export const GAME_TERMINATIONS = [
 ] as const;
 export type GameTermination = (typeof GAME_TERMINATIONS)[number];
 
-export const GAME_KINDS = ['league', 'knockout', 'armageddon'] as const;
+/** 'friendly' games are admin-created test games outside any tournament. */
+export const GAME_KINDS = ['league', 'knockout', 'armageddon', 'friendly'] as const;
 export type GameKind = (typeof GAME_KINDS)[number];
 
 export type Color = 'white' | 'black';
@@ -79,12 +80,51 @@ export interface HealthResponse {
   services: { database: 'up' | 'down'; redis: 'up' | 'down' | 'not_configured' };
 }
 
+export interface GamePlayer {
+  id: string;
+  username: string;
+}
+
+/** Everything a client needs to draw a game. Times are epoch ms on the server's clock. */
+export interface GameView {
+  id: string;
+  kind: GameKind;
+  white: GamePlayer;
+  black: GamePlayer;
+  startingFen: string;
+  fen: string;
+  /** Moves so far in UCI, in order. */
+  moves: string[];
+  san: string[];
+  status: GameStatus;
+  result: GameResult;
+  termination: GameTermination | null;
+  clock: {
+    whiteMs: number;
+    blackMs: number;
+    active: Color;
+    /** When the active side's clock started, or null when stopped. */
+    runningSince: number | null;
+  };
+  /** Set while a player is disconnected: who, and when they forfeit. */
+  disconnected: { color: Color; deadline: number } | null;
+  serverNow: number;
+}
+
+export type Ack<T = object> = (res: ({ ok: true } & T) | { ok: false; error: string; message?: string }) => void;
+
 /** Socket.IO event map, server → client. */
 export interface ServerToClientEvents {
   'server:hello': (data: { time: string }) => void;
+  'game:state': (view: GameView) => void;
 }
 
 /** Socket.IO event map, client → server. */
 export interface ClientToServerEvents {
   'client:ping': (ack: (data: { time: string }) => void) => void;
+  'game:join': (data: { gameId: string }, ack: Ack<{ view: GameView; color: Color | null }>) => void;
+  'game:leave': (data: { gameId: string }) => void;
+  /** `ply` is the number of moves already played; it makes resubmissions harmless. */
+  'game:move': (data: { gameId: string; ply: number; uci: string }, ack: Ack<{ view: GameView }>) => void;
+  'game:resign': (data: { gameId: string }, ack: Ack) => void;
 }

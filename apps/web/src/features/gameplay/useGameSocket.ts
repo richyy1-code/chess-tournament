@@ -1,0 +1,68 @@
+import { useEffect, useRef, useState } from 'react';
+import { io, type Socket } from 'socket.io-client';
+import type { Ack, ClientToServerEvents, Color, GameView, ServerToClientEvents } from '@ct/shared-types';
+import { API_URL, type TokenGetter } from '../../lib/api.ts';
+
+type S = Socket<ServerToClientEvents, ClientToServerEvents>;
+export type Conn = 'connecting' | 'online' | 'offline';
+
+/**
+ * Live connection to one game. The server is the source of truth: every
+ * state it sends replaces ours, and `skew` maps server time to local time
+ * so clocks are drawn from the server's values.
+ */
+export function useGameSocket(gameId: string, token: TokenGetter) {
+  const [view, setView] = useState<GameView | null>(null);
+  const [color, setColor] = useState<Color | null>(null);
+  const [conn, setConn] = useState<Conn>('connecting');
+  const [error, setError] = useState<string | null>(null);
+  const [skew, setSkew] = useState(0);
+  const sock = useRef<S | null>(null);
+
+  useEffect(() => {
+    const s: S = io(API_URL || undefined, {
+      auth: (cb) => void token().then((t) => cb({ token: t ?? '' })),
+      transports: ['websocket', 'polling'],
+    });
+    sock.current = s;
+    const accept = (v: GameView) => {
+      setSkew(v.serverNow - Date.now());
+      setView((old) => (old && old.id === v.id && old.moves.length > v.moves.length && v.status === old.status ? old : v));
+    };
+    s.on('connect', () => {
+      setConn('online');
+      s.emit('game:join', { gameId }, (res) => {
+        if (res.ok) {
+          setError(null);
+          setColor(res.color);
+          accept(res.view);
+        } else setError(res.message ?? res.error);
+      });
+    });
+    s.on('disconnect', () => setConn('offline'));
+    s.on('connect_error', () => setConn('offline'));
+    s.on('game:state', (v) => v.id === gameId && accept(v));
+    return () => {
+      s.emit('game:leave', { gameId });
+      s.disconnect();
+      sock.current = null;
+    };
+  }, [gameId, token]);
+
+  const call = <T extends object>(fn: (s: S, ack: Ack<T>) => void) =>
+    new Promise<({ ok: true } & T) | { ok: false; error: string; message?: string }>((resolve) => {
+      const s = sock.current;
+      if (!s?.connected) return resolve({ ok: false, error: 'offline', message: 'Reconnecting…' });
+      fn(s, resolve);
+    });
+
+  return {
+    view, color, conn, error, skew,
+    move: (uci: string) =>
+      call<{ view: GameView }>((s, ack) => s.emit('game:move', { gameId, ply: view?.moves.length ?? 0, uci }, ack)).then((r) => {
+        if (r.ok) setView(r.view);
+        return r;
+      }),
+    resign: () => call((s, ack) => s.emit('game:resign', { gameId }, ack)),
+  };
+}

@@ -12,6 +12,7 @@ const run = Math.random().toString(36).slice(2, 8);
 const fakeAuth: AuthAdapter = {
   middleware: (_req, _res, next) => next(),
   authId: (req) => req.header('x-test-auth') ?? null,
+  verifyToken: async (t) => t,
   profile: async (id) => ({ email: `${id}@test.local`, username: null }),
 };
 const app = url ? createApp({ corsOrigins: [], db, auth: fakeAuth, checkDatabase: async () => true }) : null;

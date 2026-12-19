@@ -6,7 +6,11 @@ export type Promo = 'q' | 'r' | 'b' | 'n';
 
 /** Thin wrapper over chess.js that speaks chessground's vocabulary. */
 export class Game {
-  private chess = new Chess();
+  private chess: Chess;
+
+  constructor(fen?: string) {
+    this.chess = new Chess(fen);
+  }
 
   get fen(): string {
     return this.chess.fen();
@@ -58,6 +62,31 @@ export class Game {
     const h = this.chess.history({ verbose: true });
     const m = h[h.length - 1];
     return m ? [m.from, m.to] : undefined;
+  }
+
+  /** Play a move given in UCI (e2e4, e7e8q). Returns null if illegal. */
+  moveUci(uci: string): Move | null {
+    if (!/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(uci)) return null;
+    return this.move(uci.slice(0, 2) as Square, uci.slice(2, 4) as Square, (uci[4] as Promo | undefined) ?? undefined);
+  }
+
+  get ply(): number {
+    return this.chess.history().length;
+  }
+
+  /** How the game ended, if it has, in our termination vocabulary. */
+  ending(): { result: '1-0' | '0-1' | '1/2-1/2'; termination: 'checkmate' | 'stalemate' | 'insufficient_material' | 'repetition' | 'fifty_move' } | null {
+    const c = this.chess;
+    if (c.isCheckmate()) return { result: c.turn() === 'w' ? '0-1' : '1-0', termination: 'checkmate' };
+    if (c.isStalemate()) return { result: '1/2-1/2', termination: 'stalemate' };
+    if (c.isInsufficientMaterial()) return { result: '1/2-1/2', termination: 'insufficient_material' };
+    if (c.isThreefoldRepetition()) return { result: '1/2-1/2', termination: 'repetition' };
+    if (c.isDraw()) return { result: '1/2-1/2', termination: 'fifty_move' };
+    return null;
+  }
+
+  setHeader(key: string, value: string): void {
+    this.chess.setHeader(key, value);
   }
 
   history(): string[] {

@@ -14,6 +14,8 @@ export interface IdentityProfile {
 export interface AuthAdapter {
   middleware: RequestHandler;
   authId(req: Request): string | null;
+  /** For sockets: the identity behind a bearer token, or null if invalid. */
+  verifyToken(token: string): Promise<string | null>;
   profile(authId: string): Promise<IdentityProfile>;
 }
 
@@ -77,6 +79,7 @@ export const requireAdmin: RequestHandler = (req, res, next) => {
 export const disabledAuth: AuthAdapter = {
   middleware: (_req, _res, next) => next(),
   authId: () => null,
+  verifyToken: async () => null,
   profile: async () => {
     throw new Error('Auth is not configured');
   },
