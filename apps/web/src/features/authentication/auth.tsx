@@ -3,6 +3,9 @@ import { ClerkProvider, useAuth } from '@clerk/react';
 import type { Role } from '@ct/shared-types';
 import { api, type TokenGetter } from '../../lib/api.ts';
 
+/** The app's home, absolute so Clerk's redirects stay under the base path. */
+const HOME = new URL(import.meta.env.BASE_URL, window.location.origin).href;
+
 export const CLERK_KEY = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY as string | undefined;
 /** Local development without Clerk (the API must run with DEV_AUTH=true). Never set in production builds. */
 export const DEV_AUTH = import.meta.env.DEV && import.meta.env.VITE_DEV_AUTH === 'true';
@@ -99,7 +102,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   if (DEV_AUTH) return <DevSession>{children}</DevSession>;
   if (!CLERK_KEY) return <Ctx.Provider value={noAuth}>{children}</Ctx.Provider>;
   return (
-    <ClerkProvider publishableKey={CLERK_KEY} afterSignOutUrl={import.meta.env.BASE_URL}>
+    <ClerkProvider
+      publishableKey={CLERK_KEY}
+      afterSignOutUrl={HOME}
+      // On GitHub Pages the app lives under /<repo>/; Clerk's default "/" would leave it.
+      signInFallbackRedirectUrl={HOME}
+      signUpFallbackRedirectUrl={HOME}
+    >
       <ClerkSession>{children}</ClerkSession>
     </ClerkProvider>
   );
