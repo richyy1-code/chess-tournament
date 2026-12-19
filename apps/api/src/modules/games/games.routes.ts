@@ -5,7 +5,7 @@ import type { Db } from '@ct/database';
 import { DomainError } from '../../lib/errors.ts';
 import { audit } from '../audit/audit.ts';
 import { GameError, type GameHub } from './hub.ts';
-import { createGame, gamesForPlayer, usersByName } from './games.repo.ts';
+import { createGame, gamesForPlayer, liveGames, usersByName } from './games.repo.ts';
 
 const toDomain = (e: unknown) => {
   if (e instanceof GameError) {
@@ -15,19 +15,26 @@ const toDomain = (e: unknown) => {
   return e;
 };
 
-/** Signed-in reads. Mount behind requireUser. */
+/** Game reads. Mount behind optionalUser: tournament games are public to watch. */
 export function gamesRouter(hub: GameHub): Router {
   const r = Router();
   r.get('/:id', async (req, res, next) => {
     const id = z.uuid().safeParse(req.params.id);
     if (!id.success) return next(new DomainError(404, 'not_found', 'Game not found'));
     try {
-      res.json(await hub.snapshot(id.data, req.user!.id, req.user!.role === 'admin'));
+      res.json(await hub.snapshot(id.data, req.user?.id ?? null, req.user?.role === 'admin'));
     } catch (e) {
       next(toDomain(e));
     }
   });
   return r;
+}
+
+/** GET /live: tournament games in progress. Public. */
+export function liveGamesRoute(db: Db) {
+  return Router().get('/live', async (_req, res) => {
+    res.json(await liveGames(db));
+  });
 }
 
 export function myGamesRoute(db: Db) {

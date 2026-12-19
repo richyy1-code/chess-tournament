@@ -6,7 +6,8 @@ import { eq } from 'drizzle-orm';
 import { createDb, schema } from '@ct/database';
 import type { GameView } from '@ct/shared-types';
 import { GameHub, GameError } from './modules/games/hub.ts';
-import { createGame } from './modules/games/games.repo.ts';
+import { createGame, liveGames } from './modules/games/games.repo.ts';
+import { createTournament } from './modules/tournaments/tournaments.service.ts';
 import { createSocketServer, roomFor, type IO } from './sockets/index.ts';
 import { ensureUser } from './modules/users/users.service.ts';
 import type { AuthAdapter } from './middleware/auth.ts';
@@ -214,7 +215,8 @@ describe.skipIf(!url)('game server (integration)', () => {
     const ws = await client(`g_white_${run}`);
     const bs = await client(`g_black_${run}`);
     const anon = await client();
-    expect(await emit(anon, 'game:join', { gameId: id })).toMatchObject({ ok: false, error: 'unauthenticated' });
+    // Friendly games are private: a signed-out socket can't watch.
+    expect(await emit(anon, 'game:join', { gameId: id })).toMatchObject({ ok: false, error: 'forbidden' });
     expect(await emit<{ color: string }>(ws, 'game:join', { gameId: id })).toMatchObject({ ok: true, color: 'white' });
     expect(await emit<{ color: string }>(bs, 'game:join', { gameId: id })).toMatchObject({ ok: true, color: 'black' });
     await hub.start(id);
@@ -234,6 +236,38 @@ describe.skipIf(!url)('game server (integration)', () => {
 
     [ws2, bs, anon].forEach((s) => s.disconnect());
     io.close();
+  });
+
+  it('lets anyone watch tournament games, counts watchers, and keeps friendly games private', async () => {
+    const hub = mkHub();
+    const t = await createTournament(db, white.id, {
+      name: `Watch ${run}`, maxParticipants: 4,
+      registrationClosesAt: new Date(Date.UTC(2033, 0, 1)).toISOString(), startsAt: new Date(Date.UTC(2033, 0, 2)).toISOString(),
+    });
+    const [round] = await db.insert(schema.tournamentRounds).values({ tournamentId: t.id, type: 'league', roundNumber: 1 }).returning();
+    const [p] = await db.insert(schema.pairings).values({ roundId: round.id, boardNumber: 1, whitePlayerId: white.id, blackPlayerId: black.id }).returning();
+    const id = (await createGame(db, { whitePlayerId: white.id, blackPlayerId: black.id, kind: 'league', pairingId: p.id, timeControl: { white: 900, black: 900, increment: 0 } })).id;
+    await hub.start(id);
+
+    // A signed-in stranger and a signed-out visitor can both watch.
+    const a = await hub.join(id, stranger.id, false);
+    expect(a.color).toBeNull();
+    const b = await hub.join(id, null, false);
+    expect(b.view.watchers).toBe(2);
+    // Watchers can't play.
+    await expect(hub.move(id, stranger.id, 0, 'e2e4')).rejects.toMatchObject({ code: 'forbidden' });
+    await hub.leave(id, null);
+    expect((await hub.snapshot(id, null, false)).view.watchers).toBe(1);
+    // Players don't count as watchers.
+    await hub.join(id, white.id, false);
+    expect((await hub.snapshot(id, white.id, false)).view.watchers).toBe(1);
+
+    expect((await liveGames(db, 500)).find((g) => g.id === id)).toMatchObject({ tournamentName: `Watch ${run}`, roundNumber: 1 });
+
+    const friendly = await newGame();
+    await expect(hub.join(friendly, stranger.id, false)).rejects.toMatchObject({ code: 'forbidden' });
+    await expect(hub.snapshot(friendly, null, false)).rejects.toMatchObject({ code: 'forbidden' });
+    expect((await liveGames(db, 500)).some((g) => g.id === friendly)).toBe(false);
   });
 
   it('refuses unknown games', async () => {

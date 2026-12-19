@@ -10,7 +10,7 @@ import { ensureUser } from './modules/users/users.service.ts';
 import { optionalUser, requireAdmin, requireUser, type AuthAdapter } from './middleware/auth.ts';
 import { adminTournamentsRouter, playerTournamentsRouter, publicTournamentsRouter } from './modules/tournaments/tournaments.routes.ts';
 import { errorHandler, notFound } from './middleware/errors.ts';
-import { adminGamesRouter, gamesRouter, myGamesRoute } from './modules/games/games.routes.ts';
+import { adminGamesRouter, gamesRouter, liveGamesRoute, myGamesRoute } from './modules/games/games.routes.ts';
 import type { GameHub } from './modules/games/hub.ts';
 
 export interface AppDeps extends HealthDeps {
@@ -40,14 +40,15 @@ export function createApp(deps: AppDeps) {
   app.use(deps.auth.middleware);
   const resolve = resolveUser;
   const signedIn = requireUser(deps.auth, resolve);
+  const maybeUser = optionalUser(deps.auth, resolve);
   app.use('/api/me/games', signedIn, myGamesRoute(deps.db));
   app.use('/api/me/fair-play', signedIn, myFairPlayRouter(deps.db));
   app.use('/api/me', signedIn, meRouter(deps.db));
   if (deps.hub) {
-    app.use('/api/games', signedIn, gamesRouter(deps.hub));
+    app.use('/api/games', maybeUser, liveGamesRoute(deps.db), gamesRouter(deps.hub));
     app.use('/api/admin/games', signedIn, requireAdmin, adminGamesRouter(deps.db, deps.hub));
   }
-  app.use('/api/tournaments', playerTournamentsRouter(deps.db, signedIn), publicTournamentsRouter(deps.db, optionalUser(deps.auth, resolve)));
+  app.use('/api/tournaments', playerTournamentsRouter(deps.db, signedIn), publicTournamentsRouter(deps.db, maybeUser));
   app.use('/api/admin/tournaments', signedIn, requireAdmin, adminTournamentsRouter(deps.db));
   app.use('/api/admin/fair-play', signedIn, requireAdmin, adminFairPlayRouter(deps.db, deps.hub, deps.onTournamentChange));
   app.use('/api/admin', signedIn, requireAdmin, adminRouter());

@@ -4,7 +4,7 @@ import type { Config } from 'chessground/config';
 import type { Key } from 'chessground/types';
 import { Game, type Promo } from '@ct/chess-engine';
 import type { GameView } from '@ct/shared-types';
-import { Check, Flag, Handshake } from 'lucide-react';
+import { Check, Eye, Flag, Handshake } from 'lucide-react';
 import { btn, btnDanger, btnPrimary } from '../../components/ui.ts';
 import { SwapIcon, usePulse, useRubberBand } from '../../components/motion.tsx';
 import { useSession } from '../authentication/auth.tsx';
@@ -89,8 +89,9 @@ export function GamePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [v, local, g.color, myTurn]);
 
-  if (!s.signedIn) return <p className="py-16 text-center text-zinc-400">Sign in to open this game.</p>;
-  if (g.error) return <p className="py-16 text-center text-rose-300">{g.error}</p>;
+  if (g.error) {
+    return <p className="py-16 text-center text-rose-300">{g.error === 'You are not playing in this game' && !s.signedIn ? 'Sign in to open this game.' : g.error}</p>;
+  }
   if (!v || !local) return <div className="mx-auto aspect-square w-[min(92vw,600px,calc(100dvh-15rem))] min-w-72 animate-pulse rounded-xl bg-white/5" />;
 
   const flip = g.color === 'black';
@@ -127,8 +128,13 @@ export function GamePage() {
         <div className="flex items-center gap-2">
           <span className="chip capitalize">{v.kind === 'friendly' ? 'Friendly' : v.kind}</span>
           <span className="chip">{g.color ? `You play ${g.color}` : 'Watching'}</span>
+          {live && v.watchers > 0 && (
+            <span className="chip ml-auto tabular-nums" title="People watching" aria-label={`${v.watchers} watching`}>
+              <Eye className="size-3.5" aria-hidden /> {v.watchers}
+            </span>
+          )}
         </div>
-        {g.conn !== 'online' && <p role="status" className="rounded-xl border border-rose-400/30 bg-rose-500/15 p-3 text-sm text-rose-100">Reconnecting… your clock keeps running.</p>}
+        {g.conn !== 'online' && <p role="status" className="rounded-xl border border-rose-400/30 bg-rose-500/15 p-3 text-sm text-rose-100">{g.color ? 'Reconnecting… your clock keeps running.' : 'Reconnecting…'}</p>}
 
         <div className={`card p-4 transition-all duration-500 ${myTurn ? 'spotlight border-fuchsia-400/40' : ''}`}>
           {live ? (

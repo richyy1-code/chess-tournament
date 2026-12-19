@@ -6,6 +6,7 @@ import { useSession } from '../authentication/auth.tsx';
 import { STATUS_LABEL, type TournamentSummary } from './types.ts';
 import { useTimeFormat } from './time.ts';
 import { StatusChip } from './StatusChip.tsx';
+import { LiveGames } from '../gameplay/LiveGames.tsx';
 
 export function TournamentsPage() {
   const s = useSession();
@@ -27,6 +28,7 @@ export function TournamentsPage() {
         <span className="text-gradient">Tournaments</span>
       </h1>
       <p className="mt-2 text-zinc-400">15-minute rapid. Swiss league, then knockout.</p>
+      <LiveGames />
 
       {error && <p className="mt-10 text-rose-300">Couldn't load tournaments.</p>}
       {!list && !error && (

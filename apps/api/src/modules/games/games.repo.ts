@@ -1,9 +1,9 @@
-import { asc, desc, eq, inArray, or } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, ne, or } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { schema, type Db } from '@ct/database';
 import type { GameKind, TimeControl } from '@ct/shared-types';
 
-const { games, moves, users } = schema;
+const { games, moves, users, pairings, tournamentRounds, tournaments } = schema;
 export type GameRow = typeof games.$inferSelect;
 export type MoveRow = typeof moves.$inferSelect;
 
@@ -58,4 +58,23 @@ export async function gamesForPlayer(db: Db, userId: string) {
     .where(or(eq(games.whitePlayerId, userId), eq(games.blackPlayerId, userId)))
     .orderBy(desc(games.startedAt))
     .limit(50);
+}
+
+/** Tournament games being played right now, newest first (for spectators). */
+export async function liveGames(db: Db, limit = 50) {
+  return db
+    .select({
+      id: games.id, kind: games.kind, gameNumber: games.gameNumber, startedAt: games.startedAt,
+      white: w.username, black: b.username,
+      tournamentId: tournaments.id, tournamentName: tournaments.name, roundType: tournamentRounds.type, roundNumber: tournamentRounds.roundNumber,
+    })
+    .from(games)
+    .innerJoin(w, eq(w.id, games.whitePlayerId))
+    .innerJoin(b, eq(b.id, games.blackPlayerId))
+    .innerJoin(pairings, eq(pairings.id, games.pairingId))
+    .innerJoin(tournamentRounds, eq(tournamentRounds.id, pairings.roundId))
+    .innerJoin(tournaments, eq(tournaments.id, tournamentRounds.tournamentId))
+    .where(and(eq(games.status, 'in_progress'), ne(games.kind, 'friendly')))
+    .orderBy(desc(games.startedAt))
+    .limit(limit);
 }

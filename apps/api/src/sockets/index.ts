@@ -51,11 +51,13 @@ export function createSocketServer(
 
     socket.on('game:join', async (data, ack) => {
       try {
+        // Signed-out visitors may watch tournament games; the hub decides.
         const user = socket.data.user;
-        if (!user) throw new GameError('unauthenticated', 'Sign in to join games');
         const id = gameId.parse(data?.gameId);
-        if (socket.data.games.has(id)) return ack({ ok: true, ...(await hub.snapshot(id, user.id, user.role === 'admin')) });
-        const res = await hub.join(id, user.id, user.role === 'admin');
+        const uid = user?.id ?? null;
+        const admin = user?.role === 'admin';
+        if (socket.data.games.has(id)) return ack({ ok: true, ...(await hub.snapshot(id, uid, admin)) });
+        const res = await hub.join(id, uid, admin);
         socket.data.games.add(id);
         await socket.join(room(id));
         ack({ ok: true, ...res });
@@ -66,10 +68,10 @@ export function createSocketServer(
 
     socket.on('game:leave', async (data) => {
       const id = data?.gameId;
-      if (typeof id !== 'string' || !socket.data.games.has(id) || !socket.data.user) return;
+      if (typeof id !== 'string' || !socket.data.games.has(id)) return;
       socket.data.games.delete(id);
       await socket.leave(room(id));
-      await hub.leave(id, socket.data.user.id);
+      await hub.leave(id, socket.data.user?.id ?? null);
     });
 
     socket.on('game:move', async (data, ack) => {
@@ -125,9 +127,8 @@ export function createSocketServer(
     });
 
     socket.on('disconnect', () => {
-      const user = socket.data.user;
-      if (!user) return;
-      for (const id of socket.data.games) void hub.leave(id, user.id).catch((e) => console.error(e));
+      const uid = socket.data.user?.id ?? null;
+      for (const id of socket.data.games) void hub.leave(id, uid).catch((e) => console.error(e));
     });
   });
 

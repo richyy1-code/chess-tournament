@@ -9,6 +9,7 @@ import { useSession } from '../authentication/auth.tsx';
 import { type ScheduleItem, type TournamentDetail } from './types.ts';
 import { useTimeFormat } from './time.ts';
 import { NextGame, Rounds, Standings } from './Progress.tsx';
+import { LiveGames } from '../gameplay/LiveGames.tsx';
 import { StatusChip } from './StatusChip.tsx';
 
 interface Conflict { tournament: string; existing: { start: string; end: string } }
@@ -128,6 +129,7 @@ export function TournamentPage() {
         </div>
 
         <NextGame t={t} meId={s.me?.id} />
+        <LiveGames tournamentId={t.id} />
         <Standings t={t} />
         <Rounds t={t} />
 

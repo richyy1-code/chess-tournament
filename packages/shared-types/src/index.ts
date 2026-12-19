@@ -110,6 +110,8 @@ export interface GameView {
   disconnected: { color: Color; deadline: number } | null;
   /** The side with a pending draw offer, if any. */
   drawOffer: Color | null;
+  /** People watching who aren't playing. */
+  watchers: number;
   serverNow: number;
 }
 
