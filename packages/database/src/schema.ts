@@ -196,6 +196,15 @@ export const reservations = pgTable('reservations', {
   index('reservations_player_idx').on(t.playerId),
 ]);
 
+/** Engine analysis of a finished game (one row per game, so each is analysed once). */
+export const gameAnalyses = pgTable('game_analyses', {
+  gameId: uuid('game_id').primaryKey().references(() => games.id, { onDelete: 'cascade' }),
+  depth: integer('depth').notNull(),
+  /** Per-side stats: { white: { analysedMoves, matchRate, acpl }, black: {...} }, or { error } if it failed. */
+  summary: jsonb('summary').notNull(),
+  createdAt: createdAt(),
+});
+
 export const fairPlayReports = pgTable('fair_play_reports', {
   id: id(),
   gameId: uuid('game_id').notNull().references(() => games.id),
@@ -203,8 +212,12 @@ export const fairPlayReports = pgTable('fair_play_reports', {
   riskLevel: riskLevel('risk_level').notNull(),
   evidence: jsonb('evidence').notNull(),
   status: reportStatus('status').notNull().default('open'),
+  reviewedBy: uuid('reviewed_by').references(() => users.id),
+  reviewedAt: ts('reviewed_at'),
+  /** The admin's reason, shown to the player when upheld. */
+  decisionReason: text('decision_reason'),
   createdAt: createdAt(),
-});
+}, (t) => [unique('fair_play_reports_once').on(t.gameId, t.playerId)]);
 
 export const appeals = pgTable('appeals', {
   id: id(),

@@ -298,6 +298,17 @@ export class GameHub {
     });
   }
 
+  /** An admin decision ends a live game against `loserId` (e.g. a disqualification). */
+  forfeit(gameId: string, loserId: string): Promise<GameView> {
+    return this.serial(gameId, async () => {
+      const l = await this.get(gameId);
+      if (l.row.status !== 'in_progress') throw new GameError('not_in_progress', 'The game is not in progress');
+      const color = this.colorOf(l, loserId);
+      if (!color) throw new GameError('forbidden', 'That player is not in this game');
+      return this.finish(l, color === 'white' ? '0-1' : '1-0', 'admin_decision');
+    });
+  }
+
   /**
    * Offer a draw. If the opponent's offer is pending, this accepts it. A side
    * can offer once per move it makes, so a declined offer can't be spammed.

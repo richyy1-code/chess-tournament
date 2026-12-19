@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { ApiError, api } from '../lib/api.ts';
+import { api, errorText } from '../lib/api.ts';
+import { FairPlayAdmin } from '../features/fairplay/FairPlayAdmin.tsx';
 import { btnDanger, btnPrimary, input, label } from '../components/ui.ts';
 import { StatusChip } from '../features/tournaments/StatusChip.tsx';
 import { useSession } from '../features/authentication/auth.tsx';
@@ -17,15 +18,6 @@ const ACTIONS: Record<string, Action[]> = {
   suspended: ['cancel'],
 };
 const ACTION_LABEL: Record<Action, string> = { open: 'Open registration', close: 'Close registration', cancel: 'Cancel' };
-
-function errorText(e: unknown) {
-  if (e instanceof ApiError) {
-    const b = e.body as { message?: string; details?: { path?: string[]; message?: string }[] } | null;
-    if (Array.isArray(b?.details) && b.details[0]?.message) return `${b.details[0].path?.join('.') ?? ''} ${b.details[0].message}`.trim();
-    return b?.message ?? `Request failed (${e.status})`;
-  }
-  return 'Request failed';
-}
 
 /** Local datetime-local value an hour (or n hours) from now, rounded to the half hour. */
 function inHours(n: number) {
@@ -197,6 +189,7 @@ export function AdminPage() {
           ))}
           {list.length === 0 && <li className="text-zinc-400">None yet.</li>}
         </ul>
+        <FairPlayAdmin />
       </section>
     </div>
   );

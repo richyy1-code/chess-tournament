@@ -6,6 +6,8 @@ import { corsOrigins, loadEnv } from './env.ts';
 import { createSocketServer, roomFor, type IO } from './sockets/index.ts';
 import { GameHub } from './modules/games/hub.ts';
 import { TournamentRunner } from './modules/runner/runner.ts';
+import { FairPlayAnalyzer } from './modules/fairplay/analyzer.ts';
+import { StockfishEngine } from './modules/fairplay/engine.ts';
 import { ensureUser, parseAdminEmails } from './modules/users/users.service.ts';
 import { disabledAuth } from './middleware/auth.ts';
 import { clerkAuth } from './middleware/clerk.ts';
@@ -23,13 +25,19 @@ if (env.DEV_AUTH) console.warn('DEV_AUTH is on: anyone can sign in as anyone. De
 else if (!env.CLERK_SECRET_KEY) console.warn('CLERK_SECRET_KEY not set: sign-in is disabled.');
 let io: IO | null = null;
 let runner: TournamentRunner | null = null;
+// Stockfish reviews finished tournament games for fair play (FAIR_PLAY_DEPTH=0 turns it off).
+const analyzer = env.FAIR_PLAY_DEPTH > 0 ? new FairPlayAnalyzer(db, { engine: () => new StockfishEngine(), depth: env.FAIR_PLAY_DEPTH }) : null;
 const hub = new GameHub(db, {
   publish: (view) => io?.to(roomFor(view.id)).emit('game:state', view),
-  finished: () => void runner?.tick().catch((e) => console.error('runner tick failed', e)),
+  finished: (view) => {
+    void runner?.tick().catch((e) => console.error('runner tick failed', e));
+    if (view.kind !== 'friendly') void analyzer?.enqueue(view.id).catch(() => undefined);
+  },
 });
 runner = new TournamentRunner(db, hub);
 const app = createApp({
   admins,
+  onTournamentChange: () => void runner?.tick().catch((e) => console.error('runner tick failed', e)),
   corsOrigins: origins,
   db,
   auth,
@@ -58,12 +66,14 @@ io = createSocketServer(http, {
 const recovered = await hub.recover();
 if (recovered) console.log(`recovered ${recovered} in-progress game(s)`);
 runner.startLoop();
+analyzer?.startLoop();
 void runner.tick();
 http.listen(env.PORT, () => console.log(`api listening on :${env.PORT}`));
 
 async function shutdown(signal: string) {
   console.log(`${signal}: shutting down`);
   runner?.stop();
+  analyzer?.stop();
   hub.close();
   io?.close();
   http.close();

@@ -33,6 +33,9 @@ services:
       # Set in the Render dashboard (Clerk > API keys). Never commit it.
       - key: CLERK_SECRET_KEY
         sync: false
+      # Stockfish search depth for fair-play checks. Lower is lighter on the free plan; 0 turns it off.
+      - key: FAIR_PLAY_DEPTH
+        value: "10"
       # Publishable keys are public.
       - key: CLERK_PUBLISHABLE_KEY
         value: pk_test_Zmlyc3QtbmFyd2hhbC02MTkxLmNsZXJrLmFjY291bnRzLmRldiQ

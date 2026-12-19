@@ -111,3 +111,27 @@ Reservations: all known league sessions are reserved for registered players. Kno
 ## Fair play
 
 The fair-play system produces evidence and recommendations only. Disqualification needs an authorized human decision, and players can appeal.
+
+### Analysis
+
+- Every finished league, knockout and Armageddon game is analysed with Stockfish (depth 12 by default). Friendly test games are not.
+- The first 10 half-moves (opening theory), forced moves (only one legal move) and positions already decided by more than 4 pawns are not counted. Losses are capped at 5 pawns a move, so one blunder can't hide everything else.
+- For each side we measure the **engine match rate** (moves equal to Stockfish's first choice) and the **average centipawn loss** (ACPL).
+- A side is flagged only with at least 12 counted moves:
+
+| Risk | Match rate | ACPL |
+|---|---|---|
+| High | 90% or more | 12 or less |
+| Medium | 80% or more | 20 or less |
+
+A flag opens a report for admins with the move-by-move comparison. The player isn't told about open reports.
+
+### Decisions
+
+- **Dismiss**: nothing changes, and the player is never told.
+- **Uphold**: the player is disqualified from that tournament. They leave the standings. Their unplayed games and any knockout match they're still in go to their opponents, and a game in progress is forfeited. Finished results stand. The player sees the decision and its reason on their profile.
+- Every decision needs a reason and is written to the audit log.
+
+### Appeals
+
+A player can appeal an upheld decision once, in writing, from their profile. An admin grants or denies it with a reason. Granting clears the player's record (the report becomes dismissed). Results already applied in that tournament stand.

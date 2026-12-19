@@ -117,6 +117,21 @@ With `DEV_AUTH=true` (refused when `NODE_ENV=production`), `Authorization: Beare
 | GET | `/api/me/games` | The signed-in user's last 50 games |
 | POST | `/api/admin/games` | Admin: `{ white, black, minutes?, reason }` (usernames). Starts a friendly test game now |
 
+## Fair play
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/api/admin/fair-play/reports` | Admin: all reports, open ones first |
+| GET | `/api/admin/fair-play/reports/:id` | Admin: report with evidence, game PGN and appeals |
+| POST | `/api/admin/fair-play/reports/:id/dismiss` | Admin: `{ reason }` |
+| POST | `/api/admin/fair-play/reports/:id/uphold` | Admin: `{ reason }`. Disqualifies the player from that tournament |
+| GET | `/api/admin/fair-play/appeals` | Admin: all appeals |
+| POST | `/api/admin/fair-play/appeals/:id/decide` | Admin: `{ grant, reason }` |
+| GET | `/api/me/fair-play` | Decisions about the signed-in player (upheld, or dismissed after an appeal), without engine evidence |
+| POST | `/api/me/fair-play/:id/appeal` | `{ statement }` (20–2000 characters). One appeal per upheld decision |
+
+Every decision is written to the audit log. Deciding twice returns `409 already_decided`.
+
 ### How the game server works
 
 - **Authority.** `GameHub` keeps one in-memory copy of each active game and runs operations on a game one at a time. A move is validated with chess.js and charged on the server clock (`packages/chess-engine/src/clock.ts`), then saved (the move row and the clock fields together) before it's broadcast. Browsers draw clocks from `{ whiteMs, blackMs, active, runningSince, serverNow }` and never report time.

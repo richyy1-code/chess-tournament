@@ -34,3 +34,13 @@ export async function api<T>(
 
 /** Kept for the health badge. */
 export const getJson = <T,>(path: string, signal?: AbortSignal) => api<T>(path, { signal, allow503: true });
+
+/** A readable message for a failed request. */
+export function errorText(e: unknown) {
+  if (e instanceof ApiError) {
+    const b = e.body as { message?: string; details?: { path?: string[]; message?: string }[] } | null;
+    if (Array.isArray(b?.details) && b.details[0]?.message) return `${b.details[0].path?.join('.') ?? ''} ${b.details[0].message}`.trim();
+    return b?.message ?? `Request failed (${e.status})`;
+  }
+  return 'Request failed';
+}

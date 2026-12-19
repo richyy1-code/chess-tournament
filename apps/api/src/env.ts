@@ -15,6 +15,8 @@ const schema = z.object({
   CLERK_PUBLISHABLE_KEY: optional(z.string().startsWith('pk_')),
   /** Comma-separated emails that are made admins when they sign in (bootstrap the first admin). */
   ADMIN_EMAILS: optional(z.string()),
+  /** Stockfish search depth for fair-play analysis; 0 turns analysis off. */
+  FAIR_PLAY_DEPTH: z.coerce.number().int().min(0).max(30).default(12),
   /** Development only: accept "Bearer dev:<name>" instead of Clerk. */
   DEV_AUTH: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
 }).refine((e) => !(e.DEV_AUTH && e.NODE_ENV === 'production'), {
