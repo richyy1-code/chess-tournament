@@ -18,11 +18,13 @@ export interface AppDeps extends HealthDeps {
   auth: AuthAdapter;
   /** Optional so tests that don't play games can skip it. */
   hub?: GameHub;
+  /** Emails promoted to admin on sign-in (ADMIN_EMAILS). */
+  admins?: string[];
 }
 
 /** Build the Express app. Kept free of global state so tests can inject fakes. */
 export function createApp(deps: AppDeps) {
-  const resolveUser = (authId: string) => ensureUser(deps.db, authId, () => deps.auth.profile(authId));
+  const resolveUser = (authId: string) => ensureUser(deps.db, authId, () => deps.auth.profile(authId), { admins: deps.admins });
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 1);

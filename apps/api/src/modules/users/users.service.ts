@@ -1,6 +1,7 @@
 import { eq, sql } from 'drizzle-orm';
 import { schema, type Db } from '@ct/database';
 import type { CurrentUser, IdentityProfile } from '../../middleware/auth.ts';
+import { audit } from '../audit/audit.ts';
 
 const { users, playerProfiles } = schema;
 
@@ -19,7 +20,14 @@ export function baseUsername(profile: IdentityProfile): string {
  * A pre-provisioned row with the same email (for example an admin created
  * by the CLI) is linked instead of duplicated. New users are always players.
  */
-export async function ensureUser(db: Db, authId: string, fetchProfile: () => Promise<IdentityProfile>): Promise<CurrentUser> {
+export async function ensureUser(
+  db: Db, authId: string, fetchProfile: () => Promise<IdentityProfile>, opts: { admins?: string[] } = {},
+): Promise<CurrentUser> {
+  const user = await findOrCreate(db, authId, fetchProfile);
+  return opts.admins?.includes(user.email) && user.role !== 'admin' ? bootstrapAdmin(db, user) : user;
+}
+
+async function findOrCreate(db: Db, authId: string, fetchProfile: () => Promise<IdentityProfile>): Promise<CurrentUser> {
   const [existing] = await db.select().from(users).where(eq(users.authId, authId));
   if (existing) return toCurrent(existing);
   const profile = await fetchProfile();
@@ -34,6 +42,18 @@ export async function ensureUser(db: Db, authId: string, fetchProfile: () => Pro
     throw e;
   }
 }
+
+/** ADMIN_EMAILS (verified sign-in emails) become admins on their next request. Audited. */
+async function bootstrapAdmin(db: Db, user: CurrentUser): Promise<CurrentUser> {
+  return db.transaction(async (tx) => {
+    const [row] = await tx.update(users).set({ role: 'admin', updatedAt: new Date() }).where(eq(users.id, user.id)).returning();
+    await audit(tx, user.id, 'admin.grant', 'Listed in ADMIN_EMAILS', { userId: user.id, email: user.email, via: 'ADMIN_EMAILS' });
+    return toCurrent(row);
+  });
+}
+
+/** Parse ADMIN_EMAILS: comma-separated, case-insensitive. */
+export const parseAdminEmails = (v?: string) => (v ?? '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
 
 export function isUniqueViolation(e: unknown): boolean {
   const err = e as { code?: string; cause?: { code?: string } };

@@ -81,6 +81,21 @@ describe.skipIf(!url)('auth and users (integration)', () => {
     expect((await as(id).get('/api/admin/whoami')).status).toBe(403);
   });
 
+  it('promotes ADMIN_EMAILS on sign-in, with an audit entry', async () => {
+    const id = identity('boot');
+    const email = `boot_${run}@test.local`;
+    const bootApp = createApp({ corsOrigins: [], db, auth: fakeAuth, checkDatabase: async () => true, admins: [email] });
+    const me = await request(bootApp).get('/api/me').set('x-test-auth', id);
+    expect(me.body.role).toBe('admin');
+    expect((await request(bootApp).get('/api/admin/whoami').set('x-test-auth', id)).status).toBe(200);
+    const [u] = await db.select().from(schema.users).where(eq(schema.users.email, email));
+    const logs = await db.select().from(schema.auditLogs).where(eq(schema.auditLogs.adminId, u.id));
+    expect(logs.map((l) => l.action)).toEqual(['admin.grant']);
+    // Other users are untouched.
+    const other = identity('notboot');
+    expect((await request(bootApp).get('/api/me').set('x-test-auth', other)).body.role).toBe('player');
+  });
+
   it('allows admin routes for admins set in the database', async () => {
     const id = identity('carol');
     const me = await as(id).get('/api/me');
