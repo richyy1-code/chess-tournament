@@ -97,6 +97,33 @@ export function createSocketServer(
       }
     });
 
+    socket.on('game:draw:offer', async (data, ack) => {
+      try {
+        const user = socket.data.user;
+        if (!user) throw new GameError('unauthenticated', 'Sign in to play');
+        const id = gameId.parse(data?.gameId);
+        if (!socket.data.games.has(id)) throw new GameError('not_joined', 'Join the game first');
+        await hub.offerDraw(id, user.id);
+        ack({ ok: true });
+      } catch (e) {
+        fail(ack, e instanceof z.ZodError ? new GameError('invalid', 'Invalid request') : e);
+      }
+    });
+
+    socket.on('game:draw:respond', async (data, ack) => {
+      try {
+        const user = socket.data.user;
+        if (!user) throw new GameError('unauthenticated', 'Sign in to play');
+        const id = gameId.parse(data?.gameId);
+        const accept = z.boolean().parse(data?.accept);
+        if (!socket.data.games.has(id)) throw new GameError('not_joined', 'Join the game first');
+        await hub.respondDraw(id, user.id, accept);
+        ack({ ok: true });
+      } catch (e) {
+        fail(ack, e instanceof z.ZodError ? new GameError('invalid', 'Invalid request') : e);
+      }
+    });
+
     socket.on('disconnect', () => {
       const user = socket.data.user;
       if (!user) return;

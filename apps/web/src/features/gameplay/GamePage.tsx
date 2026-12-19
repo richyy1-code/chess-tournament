@@ -49,6 +49,11 @@ export function GamePage() {
     const r = await g.move(uci);
     if (!r.ok) setMoveError(r.message ?? r.error);
   };
+  const draw = async (fn: () => Promise<{ ok: boolean; message?: string; error?: string }>) => {
+    setMoveError(null);
+    const r = await fn();
+    if (!r.ok) setMoveError(r.message ?? r.error ?? 'Something went wrong');
+  };
 
   const config = useMemo<Config>(() => {
     if (!v || !local) return {};
@@ -127,6 +132,24 @@ export function GamePage() {
           </p>
         )}
         {moveError && <p className="text-sm text-red-400">{moveError}</p>}
+        {g.color && v.status === 'in_progress' && v.drawOffer && v.drawOffer !== g.color && (
+          <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm" role="alert">
+            <p className="font-semibold">{v[v.drawOffer].username} offers a draw.</p>
+            <div className="mt-2 flex gap-2">
+              <button className={btn} onClick={() => void draw(() => g.respondDraw(true))}>Accept draw</button>
+              <button className={btn} onClick={() => void draw(() => g.respondDraw(false))}>Decline</button>
+            </div>
+            {v.kind === 'armageddon' && <p className="mt-2 text-xs text-stone-300">Armageddon: a draw means Black wins the match.</p>}
+          </div>
+        )}
+        {!g.color && v.status === 'in_progress' && v.drawOffer && (
+          <p className="text-sm text-stone-400">{v[v.drawOffer].username} has offered a draw.</p>
+        )}
+        {g.color && v.status === 'in_progress' && !(v.drawOffer && v.drawOffer !== g.color) && (
+          v.drawOffer === g.color
+            ? <p className="text-sm text-stone-400" role="status">Draw offered. Waiting for your opponent.</p>
+            : <button className={btn} onClick={() => void draw(() => g.offerDraw())}>Offer draw</button>
+        )}
         {g.color && v.status === 'in_progress' && (
           confirmResign ? (
             <div className="flex gap-2">
