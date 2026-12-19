@@ -4,8 +4,8 @@ Each milestone ships a working deliverable and passes its tests before the next 
 
 | # | Milestone | Scope | Status |
 |---|---|---|---|
-| 1 | Project foundation | Monorepo, TypeScript, web, API, database, env config, CI, deploy config | In progress |
-| 2 | Auth and users | Clerk, player profiles, admin permissions, account security | |
+| 1 | Project foundation | Monorepo, TypeScript, web, API, database, env config, CI, deploy config | Done (PR 3) |
+| 2 | Auth and users | Clerk, player profiles, admin permissions, account security | Code done (PR 5); needs Clerk keys to go live |
 | 3 | Tournament management | Admin dashboard, creation, registration, limits, lifecycle | |
 | 4 | Chess gameplay | Server-authoritative games, 15-minute clocks, Socket.IO, reconnection, PGN | |
 | 5 | League and knockout engine | Swiss pairings, standings, qualification, brackets, three-game matchups, Armageddon | |

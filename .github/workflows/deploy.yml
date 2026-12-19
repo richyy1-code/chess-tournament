@@ -26,6 +26,10 @@ jobs:
       - run: npm ci
       # The practice board only; the API is hosted separately (see render.yaml).
       - run: npm run build -w @ct/web
+        env:
+          VITE_BASE: /${{ github.event.repository.name }}/
+      # Serve the app for deep links like /profile.
+      - run: cp apps/web/dist/index.html apps/web/dist/404.html
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:

@@ -4,6 +4,8 @@ import { createDb, pingDb } from '@ct/database';
 import { createApp } from './app.ts';
 import { corsOrigins, loadEnv } from './env.ts';
 import { createSocketServer } from './sockets/index.ts';
+import { disabledAuth } from './middleware/auth.ts';
+import { clerkAuth } from './middleware/clerk.ts';
 
 const env = loadEnv();
 const { db, pool } = createDb(env.DATABASE_URL);
@@ -11,8 +13,11 @@ const redis = env.REDIS_URL ? new Redis(env.REDIS_URL, { lazyConnect: true, maxR
 redis?.on('error', () => {}); // surfaced through /api/health instead of crashing
 
 const origins = corsOrigins(env);
+if (!env.CLERK_SECRET_KEY) console.warn('CLERK_SECRET_KEY not set: sign-in is disabled.');
 const app = createApp({
   corsOrigins: origins,
+  db,
+  auth: env.CLERK_SECRET_KEY ? clerkAuth() : disabledAuth,
   checkDatabase: () => pingDb(db),
   checkRedis: redis
     ? async () => {

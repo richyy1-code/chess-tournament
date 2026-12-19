@@ -1,12 +1,18 @@
 import { z } from 'zod';
 
+/** Treat empty strings (e.g. `KEY=` in .env) as unset. */
+const optional = <T extends z.ZodType>(t: T) => z.preprocess((v) => (v === '' ? undefined : v), t.optional());
+
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().positive().default(3001),
   DATABASE_URL: z.string().url(),
-  REDIS_URL: z.string().url().optional(),
+  REDIS_URL: optional(z.string().url()),
   /** Comma-separated list of allowed browser origins. */
   CORS_ORIGIN: z.string().default('http://localhost:5173'),
+  /** Clerk keys (dashboard > API keys). Without them sign-in is disabled. */
+  CLERK_SECRET_KEY: optional(z.string().startsWith('sk_')),
+  CLERK_PUBLISHABLE_KEY: optional(z.string().startsWith('pk_')),
 });
 
 export type Env = z.infer<typeof schema>;

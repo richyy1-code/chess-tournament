@@ -2,8 +2,10 @@ import { describe, it, expect } from 'vitest';
 import request from 'supertest';
 import { createApp } from './app.ts';
 import { loadEnv } from './env.ts';
+import { disabledAuth } from './middleware/auth.ts';
+import type { Db } from '@ct/database';
 
-const base = { corsOrigins: ['http://localhost:5173'] };
+const base = { corsOrigins: ['http://localhost:5173'], db: {} as Db, auth: disabledAuth };
 
 describe('GET /api/health', () => {
   it('is ok when the database is up', async () => {
@@ -29,10 +31,20 @@ describe('GET /api/health', () => {
   });
 });
 
+describe('auth guards without a provider', () => {
+  it('rejects /api/me and /api/admin as unauthenticated', async () => {
+    const app = createApp({ ...base, checkDatabase: async () => true });
+    expect((await request(app).get('/api/me')).status).toBe(401);
+    expect((await request(app).get('/api/admin/whoami')).status).toBe(401);
+  });
+});
+
 describe('loadEnv', () => {
   it('requires DATABASE_URL and applies defaults', () => {
     expect(() => loadEnv({})).toThrow(/DATABASE_URL/);
     const env = loadEnv({ DATABASE_URL: 'postgres://u:p@localhost:5432/db' });
     expect(env.PORT).toBe(3001);
+    expect(() => loadEnv({ DATABASE_URL: 'postgres://u:p@localhost:5432/db', CLERK_SECRET_KEY: 'nope' })).toThrow(/CLERK_SECRET_KEY/);
+    expect(loadEnv({ DATABASE_URL: 'postgres://u:p@localhost:5432/db', CLERK_SECRET_KEY: '', REDIS_URL: '' }).CLERK_SECRET_KEY).toBeUndefined();
   });
 });

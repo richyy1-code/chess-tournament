@@ -1,16 +1,33 @@
+import { BrowserRouter, Link, Route, Routes } from 'react-router';
 import { ApiStatus } from './components/ApiStatus.tsx';
+import { AccountMenu } from './features/authentication/AccountMenu.tsx';
+import { AuthProvider } from './features/authentication/auth.tsx';
+import { ProfilePage } from './features/profiles/ProfilePage.tsx';
+import { AdminPage } from './pages/AdminPage.tsx';
 import { PlayPage } from './pages/PlayPage.tsx';
 
 export function App() {
   return (
-    <div className="mx-auto flex min-h-screen max-w-6xl flex-col px-4">
-      <header className="flex items-center justify-between py-4">
-        <h1 className="text-xl font-semibold">Chess Tournament</h1>
-        <ApiStatus />
-      </header>
-      <main className="flex-1">
-        <PlayPage />
-      </main>
-    </div>
+    <BrowserRouter basename={import.meta.env.BASE_URL}>
+      <AuthProvider>
+        <div className="mx-auto flex min-h-screen max-w-6xl flex-col px-4">
+          <header className="flex flex-wrap items-center justify-between gap-3 py-4">
+            <Link to="/" className="text-xl font-semibold">Chess Tournament</Link>
+            <div className="flex items-center gap-4">
+              <ApiStatus />
+              <AccountMenu />
+            </div>
+          </header>
+          <main className="flex-1">
+            <Routes>
+              <Route path="/" element={<PlayPage />} />
+              <Route path="/profile" element={<ProfilePage />} />
+              <Route path="/admin" element={<AdminPage />} />
+              <Route path="*" element={<p className="py-8 text-stone-400">Page not found.</p>} />
+            </Routes>
+          </main>
+        </div>
+      </AuthProvider>
+    </BrowserRouter>
   );
 }
