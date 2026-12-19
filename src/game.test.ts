@@ -1,0 +1,46 @@
+import { describe, it, expect } from 'vitest';
+import { Game } from './game';
+
+describe('Game', () => {
+  it('starts with 20 legal moves for white', () => {
+    const g = new Game();
+    const total = [...g.dests().values()].reduce((n, d) => n + d.length, 0);
+    expect(total).toBe(20);
+    expect(g.turn).toBe('white');
+  });
+
+  it('rejects illegal moves', () => {
+    const g = new Game();
+    expect(g.move('e2', 'e5')).toBeNull();
+    expect(g.turn).toBe('white');
+  });
+
+  it('detects fool\'s mate and stops offering moves', () => {
+    const g = new Game();
+    g.move('f2', 'f3'); g.move('e7', 'e5'); g.move('g2', 'g4'); g.move('d8', 'h4');
+    expect(g.isGameOver()).toBe(true);
+    expect(g.status()).toBe('Checkmate. Black wins.');
+    expect(g.dests().size).toBe(0);
+  });
+
+  it('handles promotion', () => {
+    const g = new Game();
+    for (const [a, b] of [['h2','h4'],['g7','g5'],['h4','g5'],['h7','h6'],['g5','h6'],['g8','f6'],['h6','h7'],['f6','g8']] as const) {
+      expect(g.move(a, b)).not.toBeNull();
+    }
+    expect(g.isPromotion('e2', 'e4')).toBe(false);
+    expect(g.isPromotion('h7', 'g8')).toBe(true);
+    const m = g.move('h7', 'g8', 'n');
+    expect(m?.san).toBe('hxg8=N');
+  });
+
+  it('supports castling and undo', () => {
+    const g = new Game();
+    for (const [a, b] of [['e2','e4'],['e7','e5'],['g1','f3'],['b8','c6'],['f1','c4'],['g8','f6']] as const) g.move(a, b);
+    expect(g.dests().get('e1')).toContain('g1');
+    expect(g.move('e1', 'g1')?.san).toBe('O-O');
+    g.undo();
+    expect(g.turn).toBe('white');
+    expect(g.lastMove()).toEqual(['g8', 'f6']);
+  });
+});
