@@ -8,9 +8,11 @@
     "dev": "tsx watch --env-file-if-exists=../../.env src/server.ts",
     "build": "tsup",
     "start": "node dist/server.js",
-    "typecheck": "tsc -p ."
+    "typecheck": "tsc -p .",
+    "admin:grant": "tsx --env-file-if-exists=../../.env src/scripts/grant-admin.ts"
   },
   "dependencies": {
+    "@clerk/express": "^2.1.112",
     "@ct/database": "*",
     "@ct/shared-types": "*",
     "@ct/validation": "*",

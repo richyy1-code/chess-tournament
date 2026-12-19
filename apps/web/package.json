@@ -11,8 +11,10 @@
     "typecheck": "tsc -p ."
   },
   "dependencies": {
+    "@clerk/react": "^6.22.4",
     "@ct/chess-engine": "*",
-    "@ct/shared-types": "*"
+    "@ct/shared-types": "*",
+    "react-router": "^8.5.5"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
