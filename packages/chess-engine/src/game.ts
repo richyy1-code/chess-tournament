@@ -1,6 +1,7 @@
 import { Chess, SQUARES, type Square, type Move } from 'chess.js';
 
-export type Color = 'white' | 'black';
+import type { Color } from '@ct/shared-types';
+export type { Color };
 export type Promo = 'q' | 'r' | 'b' | 'n';
 
 /** Thin wrapper over chess.js that speaks chessground's vocabulary. */

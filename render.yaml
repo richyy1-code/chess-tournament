@@ -1,0 +1,65 @@
+# Render Blueprint (spec v1.0 §6). In Render: New > Blueprint > pick this repo.
+# After the first deploy, set CORS_ORIGIN on chess-api to the chess-web URL
+# and VITE_API_URL on chess-web to the chess-api URL, then redeploy both.
+services:
+  - type: web
+    name: chess-api
+    runtime: node
+    plan: free
+    buildCommand: npm ci && npm run build -w @ct/api && npm run db:migrate
+    startCommand: npm run start -w @ct/api
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: chess-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: chess-redis
+          property: connectionString
+      - key: CORS_ORIGIN
+        sync: false
+
+  - type: worker
+    name: chess-workers
+    runtime: node
+    plan: starter
+    buildCommand: npm ci && npm run build -w @ct/workers
+    startCommand: npm run start -w @ct/workers
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: chess-redis
+          property: connectionString
+
+  - type: web
+    name: chess-web
+    runtime: static
+    buildCommand: npm ci && npm run build -w @ct/web
+    staticPublishPath: apps/web/dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: VITE_API_URL
+        sync: false
+
+  - type: keyvalue
+    name: chess-redis
+    plan: free
+    ipAllowList: []
+
+databases:
+  - name: chess-db
+    plan: free
+    databaseName: chess_tournament
