@@ -4,6 +4,7 @@ import { useState, type FormEvent } from 'react';
 import { ShieldCheck } from 'lucide-react';
 import { btn, btnPrimary } from '../../components/ui.ts';
 import { useSession } from './auth.tsx';
+import { NotificationBell } from '../notifications/NotificationBell.tsx';
 
 function DevSignIn({ signIn }: { signIn(name: string): void }) {
   const [name, setName] = useState('');
@@ -24,6 +25,7 @@ function Signed({ children }: { children: React.ReactNode }) {
   const s = useSession();
   return (
     <div className="flex items-center gap-2 text-sm">
+      <NotificationBell />
       {s.me?.role === 'admin' && (
         <Link to="/admin" className="chip h-9 border-accent/40 bg-accent/10 px-3 text-accent hover:bg-accent/10">
           <ShieldCheck className="size-4" />Admin

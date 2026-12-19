@@ -268,9 +268,15 @@ export const notifications = pgTable('notifications', {
   id: id(),
   userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
   message: text('message').notNull(),
+  /** Dedupe key per user, e.g. game:<id>:soon, so a notice is sent once. */
+  key: text('key'),
+  /** Path in the web app to open. */
+  link: text('link'),
+  /** When the thing happens (e.g. a game's start), for the client to show in the user's zone. */
+  at: ts('at'),
   readAt: ts('read_at'),
   createdAt: createdAt(),
-}, (t) => [index('notifications_user_idx').on(t.userId)]);
+}, (t) => [index('notifications_user_idx').on(t.userId, t.createdAt), unique('notifications_user_key').on(t.userId, t.key)]);
 
 /** Every consequential admin action: who, when, what and why. */
 export const auditLogs = pgTable('audit_logs', {

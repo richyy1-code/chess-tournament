@@ -7,6 +7,10 @@ import { healthRouter, type HealthDeps } from './modules/health/health.routes.ts
 import { meRouter } from './modules/users/users.routes.ts';
 import { adminRouter } from './modules/admin/admin.routes.ts';
 import { ensureUser } from './modules/users/users.service.ts';
+import { playerStats } from './modules/players/players.service.ts';
+import { listNotifications, markRead } from './modules/notifications/notifier.ts';
+import { z } from 'zod';
+import { DomainError } from './lib/errors.ts';
 import { optionalUser, requireAdmin, requireUser, type AuthAdapter } from './middleware/auth.ts';
 import { adminTournamentsRouter, playerTournamentsRouter, publicTournamentsRouter } from './modules/tournaments/tournaments.routes.ts';
 import { errorHandler, notFound } from './middleware/errors.ts';
@@ -49,7 +53,23 @@ export function createApp(deps: AppDeps) {
   const maybeUser = optionalUser(deps.auth, resolve);
   app.use('/api/me/games', signedIn, myGamesRoute(deps.db));
   app.use('/api/me/fair-play', signedIn, myFairPlayRouter(deps.db));
+  app.get('/api/me/notifications', signedIn, async (req, res) => {
+    res.json(await listNotifications(deps.db, req.user!.id));
+  });
+  app.post('/api/me/notifications/read', signedIn, async (req, res, next) => {
+    const ids = z.object({ ids: z.array(z.uuid()).max(100).optional() }).safeParse(req.body ?? {});
+    if (!ids.success) return next(new DomainError(400, 'invalid', 'Invalid request'));
+    await markRead(deps.db, req.user!.id, ids.data.ids);
+    res.status(204).end();
+  });
   app.use('/api/me', signedIn, meRouter(deps.db));
+  app.get('/api/players/:username', async (req, res, next) => {
+    try {
+      res.json(await playerStats(deps.db, String(req.params.username).slice(0, 40)));
+    } catch (e) {
+      next(e);
+    }
+  });
   if (deps.hub) {
     app.use('/api/games', maybeUser, liveGamesRoute(deps.db), ...(deps.reviewer ? [reviewRouter(deps.reviewer)] : []), gamesRouter(deps.hub, deps.chat));
     app.use('/api/admin/games', signedIn, requireAdmin, adminGamesRouter(deps.db, deps.hub));

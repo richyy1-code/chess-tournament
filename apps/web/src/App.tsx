@@ -9,6 +9,7 @@ import { TournamentsPage } from './features/tournaments/TournamentsPage.tsx';
 import { TournamentPage } from './features/tournaments/TournamentPage.tsx';
 import { GamePage } from './features/gameplay/GamePage.tsx';
 import { ReviewPage } from './features/gameplay/ReviewPage.tsx';
+import { PlayerPage } from './features/profiles/PlayerPage.tsx';
 import { MyGamesPage } from './features/gameplay/MyGamesPage.tsx';
 
 const NAV = [
@@ -50,6 +51,7 @@ function Page() {
         <Route path="/games/:id" element={<GamePage />} />
         <Route path="/games/:id/review" element={<ReviewPage />} />
         <Route path="/profile" element={<ProfilePage />} />
+        <Route path="/players/:username" element={<PlayerPage />} />
         <Route path="/admin" element={<AdminPage />} />
         <Route path="*" element={<p className="py-16 text-center text-muted">Page not found.</p>} />
       </Routes>

@@ -1,3 +1,4 @@
+import { Link } from 'react-router';
 import { useEffect, useState, type FormEvent } from 'react';
 import { ApiError, api } from '../../lib/api.ts';
 import { useSession, type Me } from '../authentication/auth.tsx';
@@ -55,6 +56,7 @@ export function ProfilePage() {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">{s.me.username}</h1>
           <p className="text-sm text-muted">{s.me.email}</p>
+          <Link to={`/players/${s.me.username}`} className="text-sm text-accent hover:underline">Your stats and games</Link>
         </div>
       </div>
       {s.me.role === 'admin' && <span className="chip self-start border-accent/40 bg-accent/10 text-accent">Admin</span>}

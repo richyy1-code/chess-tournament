@@ -216,4 +216,13 @@ describe.skipIf(!url)('tournament management (integration)', () => {
     await db.update(schema.tournaments).set({ status: 'league' }).where(eq(schema.tournaments.id, running));
     expect((await request(app!).delete(`/api/admin/tournaments/${running}`).set('x-test-auth', who('admin')).send(reason)).status).toBe(409);
   });
+  it('serves public player stats', async () => {
+    const me = await as('p1').get('/api/me');
+    const res = await request(app!).get(`/api/players/${me.body.username}`);
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ username: me.body.username, games: 0, total: { wins: 0, draws: 0, losses: 0 } });
+    expect(res.body.email).toBeUndefined();
+    expect(Array.isArray(res.body.tournaments)).toBe(true);
+    expect((await request(app!).get('/api/players/nobody_here_xyz')).status).toBe(404);
+  });
 });

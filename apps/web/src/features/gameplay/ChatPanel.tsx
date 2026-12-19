@@ -1,3 +1,4 @@
+import { Link } from 'react-router';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { MessageSquare, Send } from 'lucide-react';
 import { CHAT_MAX_LENGTH, type ChatMessage, type ChatRole, type Color } from '@ct/shared-types';
@@ -55,7 +56,7 @@ export function ChatPanel({ messages, onSend, color, live, signedIn, meId }: {
         {messages.length === 0 && <li className="text-muted">No messages yet.</li>}
         {messages.map((m) => (
           <li key={m.id} className={m.userId === meId ? 'text-ink' : 'text-ink-soft'}>
-            <span className="font-semibold text-ink">{m.username}</span>
+            <Link to={`/players/${m.username}`} className="font-semibold text-ink hover:underline">{m.username}</Link>
             <span className={`ml-1.5 rounded border px-1 py-px align-middle text-[10px] font-semibold uppercase tracking-wide ${ROLE[m.role].cls}`}>{ROLE[m.role].label}</span>
             <span className="ml-1.5 break-words">{m.text}</span>
           </li>

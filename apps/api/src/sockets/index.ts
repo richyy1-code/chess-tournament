@@ -46,6 +46,8 @@ export function createSocketServer(
 
   io.on('connection', (socket: Sock) => {
     socket.emit('server:hello', { time: new Date().toISOString() });
+    // Personal room for notifications.
+    if (socket.data.user) void socket.join(`user:${socket.data.user.id}`);
     socket.on('client:ping', (ack) => {
       if (typeof ack === 'function') ack({ time: new Date().toISOString() });
     });

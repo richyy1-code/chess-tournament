@@ -1,0 +1,134 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router';
+import { io, type Socket } from 'socket.io-client';
+import { Bell, BellRing } from 'lucide-react';
+import type { AppNotification, ClientToServerEvents, ServerToClientEvents } from '@ct/shared-types';
+import { API_URL, api } from '../../lib/api.ts';
+import { useSession } from '../authentication/auth.tsx';
+import { useTimeFormat } from '../tournaments/time.ts';
+
+/** Header bell: unread count, a list, live updates, and optional desktop alerts. */
+export function NotificationBell() {
+  const s = useSession();
+  const fmt = useTimeFormat();
+  const navigate = useNavigate();
+  const [items, setItems] = useState<AppNotification[]>([]);
+  const [unread, setUnread] = useState(0);
+  const [open, setOpen] = useState(false);
+  const [perm, setPerm] = useState(typeof Notification === 'undefined' ? 'denied' : Notification.permission);
+  const box = useRef<HTMLDivElement>(null);
+
+  const load = useCallback(() => {
+    api<{ unread: number; items: AppNotification[] }>('/api/me/notifications', { token: s.token })
+      .then((r) => {
+        setItems(r.items);
+        setUnread(r.unread);
+      })
+      .catch(() => undefined);
+  }, [s.token]);
+
+  useEffect(() => {
+    if (!s.signedIn) return;
+    load();
+    const sock: Socket<ServerToClientEvents, ClientToServerEvents> = io(API_URL || undefined, {
+      auth: (cb) => void s.token().then((t) => cb({ token: t ?? '' })),
+      transports: ['websocket', 'polling'],
+    });
+    sock.on('notify', (n) => {
+      setItems((cur) => [n, ...cur.filter((x) => x.id !== n.id)].slice(0, 40));
+      setUnread((u) => u + 1);
+      // A desktop alert when the tab isn't in front.
+      if (document.hidden && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+        const alert = new Notification('Chess Tournament', { body: n.message, tag: n.id });
+        alert.onclick = () => {
+          window.focus();
+          if (n.link) navigate(n.link);
+        };
+      }
+    });
+    // Catch up after a reconnect.
+    sock.on('connect', load);
+    return () => {
+      sock.disconnect();
+    };
+  }, [s.signedIn, s.token, load, navigate]);
+
+  // Close on outside click or Escape.
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  if (!s.signedIn) return null;
+
+  const readAll = () => {
+    if (!unread) return;
+    setUnread(0);
+    setItems((cur) => cur.map((x) => ({ ...x, read: true })));
+    void api('/api/me/notifications/read', { method: 'POST', token: s.token, body: {} }).catch(() => undefined);
+  };
+  const openItem = (n: AppNotification) => {
+    setOpen(false);
+    if (!n.read) {
+      setUnread((u) => Math.max(0, u - 1));
+      setItems((cur) => cur.map((x) => (x.id === n.id ? { ...x, read: true } : x)));
+      void api('/api/me/notifications/read', { method: 'POST', token: s.token, body: { ids: [n.id] } }).catch(() => undefined);
+    }
+    if (n.link) navigate(n.link);
+  };
+
+  return (
+    <div ref={box} className="relative">
+      <button
+        aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'}
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        className="relative grid size-11 place-items-center rounded-full text-ink-soft transition hover:bg-ink/[0.06] hover:text-ink"
+      >
+        {unread ? <BellRing className="size-5" /> : <Bell className="size-5" />}
+        {unread > 0 && (
+          <span key={unread} className="pulse-confirm absolute right-1.5 top-1.5 grid min-w-4.5 place-items-center rounded-full bg-rose-700 px-1 text-[10px] font-bold leading-4.5 text-white">
+            {unread > 9 ? '9+' : unread}
+          </span>
+        )}
+      </button>
+      {open && (
+        <div className="reveal absolute right-0 z-30 mt-2 w-[min(92vw,24rem)] overflow-hidden rounded-xl border border-line bg-surface shadow-[0_18px_40px_-18px_rgb(30_27_23/0.45)]">
+          <div className="flex items-center justify-between border-b border-line px-4 py-2.5">
+            <p className="font-display text-lg font-semibold">Notifications</p>
+            <button onClick={readAll} disabled={!unread} className="text-xs font-medium text-accent hover:underline disabled:opacity-40 disabled:no-underline">Mark all read</button>
+          </div>
+          <ul className="max-h-96 overflow-y-auto">
+            {items.length === 0 && <li className="px-4 py-6 text-center text-sm text-muted">Nothing yet. We'll tell you when your games are scheduled.</li>}
+            {items.map((n) => (
+              <li key={n.id}>
+                <button onClick={() => openItem(n)} className={`flex w-full gap-3 px-4 py-3 text-left text-sm transition hover:bg-paper ${n.read ? 'text-ink-soft' : 'text-ink'}`}>
+                  <span className={`mt-1.5 size-2 shrink-0 rounded-full ${n.read ? 'bg-transparent' : 'bg-accent'}`} aria-hidden />
+                  <span className="min-w-0">
+                    <span className={n.read ? '' : 'font-medium'}>{n.message}</span>
+                    <span className="mt-0.5 block text-xs text-muted">{n.at ? `Starts ${fmt.dateTime(n.at)}` : fmt.dateTime(n.createdAt)}</span>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          {perm === 'default' && (
+            <button
+              onClick={() => void Notification.requestPermission().then(setPerm)}
+              className="w-full border-t border-line px-4 py-2.5 text-left text-xs font-medium text-accent hover:bg-paper"
+            >
+              Turn on desktop alerts for when a game is about to start
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
