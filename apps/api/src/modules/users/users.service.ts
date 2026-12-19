@@ -86,7 +86,7 @@ export async function getMe(db: Db, userId: string) {
   const [row] = await db
     .select({
       id: users.id, email: users.email, username: users.username, role: users.role, createdAt: users.createdAt,
-      rating: playerProfiles.rating, bio: playerProfiles.bio, avatarUrl: playerProfiles.avatarUrl, timeZone: playerProfiles.timeZone,
+      bio: playerProfiles.bio, avatarUrl: playerProfiles.avatarUrl, timeZone: playerProfiles.timeZone,
     })
     .from(users)
     .innerJoin(playerProfiles, eq(playerProfiles.userId, users.id))

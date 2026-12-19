@@ -8,6 +8,7 @@ import { GameHub } from './modules/games/hub.ts';
 import { TournamentRunner } from './modules/runner/runner.ts';
 import { FairPlayAnalyzer } from './modules/fairplay/analyzer.ts';
 import { GameReviewer } from './modules/review/reviewer.ts';
+import { GameChat } from './modules/chat/chat.service.ts';
 import { StockfishEngine } from './modules/fairplay/engine.ts';
 import { ensureUser, parseAdminEmails } from './modules/users/users.service.ts';
 import { disabledAuth } from './middleware/auth.ts';
@@ -37,10 +38,12 @@ const hub = new GameHub(db, {
 });
 runner = new TournamentRunner(db, hub);
 // Engine reviews that players ask for after a game (REVIEW_DEPTH=0 turns them off).
+const chat = new GameChat(db);
 const reviewer = env.REVIEW_DEPTH > 0 ? new GameReviewer(db, { engine: () => new StockfishEngine(), depth: env.REVIEW_DEPTH }) : undefined;
 
 const app = createApp({
   reviewer,
+  chat,
   admins,
   onTournamentChange: () => void runner?.tick().catch((e) => console.error('runner tick failed', e)),
   corsOrigins: origins,
@@ -62,6 +65,7 @@ const app = createApp({
 
 const http = createServer(app);
 io = createSocketServer(http, {
+  chat,
   corsOrigins: origins,
   auth,
   resolve: (authId) => ensureUser(db, authId, () => auth.profile(authId), { admins }),

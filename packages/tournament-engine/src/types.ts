@@ -4,8 +4,8 @@ export type PlayerId = string;
 
 export interface Player {
   id: PlayerId;
-  /** Used only to order players with equal standing (higher first). */
-  rating: number;
+  /** Registration order (1 = first). Used only to order players with equal standing. */
+  seed: number;
 }
 
 /** A finished league game, or a bye (black === null). */

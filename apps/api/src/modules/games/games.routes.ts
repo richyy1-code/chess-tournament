@@ -5,6 +5,7 @@ import type { Db } from '@ct/database';
 import { DomainError } from '../../lib/errors.ts';
 import { audit } from '../audit/audit.ts';
 import { GameError, type GameHub } from './hub.ts';
+import type { GameChat } from '../chat/chat.service.ts';
 import { createGame, gamesForPlayer, liveGames, usersByName } from './games.repo.ts';
 
 const toDomain = (e: unknown) => {
@@ -16,8 +17,18 @@ const toDomain = (e: unknown) => {
 };
 
 /** Game reads. Mount behind optionalUser: tournament games are public to watch. */
-export function gamesRouter(hub: GameHub): Router {
+export function gamesRouter(hub: GameHub, chat?: GameChat): Router {
   const r = Router();
+  r.get('/:id/chat', async (req, res, next) => {
+    const id = z.uuid().safeParse(req.params.id);
+    if (!id.success || !chat) return next(new DomainError(404, 'not_found', 'Game not found'));
+    try {
+      const { view, color } = await hub.snapshot(id.data, req.user?.id ?? null, req.user?.role === 'admin');
+      res.json(await chat.history(id.data, { color, live: view.status === 'in_progress' }));
+    } catch (e) {
+      next(toDomain(e));
+    }
+  });
   r.get('/:id', async (req, res, next) => {
     const id = z.uuid().safeParse(req.params.id);
     if (!id.success) return next(new DomainError(404, 'not_found', 'Game not found'));

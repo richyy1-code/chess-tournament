@@ -12,6 +12,7 @@ import { Board } from './Board.tsx';
 import { Clock, Countdown } from './Clock.tsx';
 import { PromotionPicker } from './PromotionPicker.tsx';
 import { useGameSocket } from './useGameSocket.ts';
+import { ChatPanel } from './ChatPanel.tsx';
 
 const TERMINATION: Record<string, string> = {
   checkmate: 'by checkmate', resignation: 'by resignation', timeout: 'on time', stalemate: 'by stalemate',
@@ -200,6 +201,7 @@ export function GamePage() {
             {rows.map((r, i) => <li key={i} className="whitespace-pre py-0.5">{r}</li>)}
           </ol>
         )}
+        <ChatPanel messages={g.chat} onSend={g.sendChat} color={g.color} live={live} signedIn={s.signedIn} meId={s.me?.id} />
       </aside>
     </div>
   );

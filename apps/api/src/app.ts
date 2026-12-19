@@ -13,6 +13,7 @@ import { errorHandler, notFound } from './middleware/errors.ts';
 import { adminGamesRouter, gamesRouter, liveGamesRoute, myGamesRoute } from './modules/games/games.routes.ts';
 import type { GameHub } from './modules/games/hub.ts';
 import type { GameReviewer } from './modules/review/reviewer.ts';
+import type { GameChat } from './modules/chat/chat.service.ts';
 import { reviewRouter } from './modules/review/review.routes.ts';
 
 export interface AppDeps extends HealthDeps {
@@ -23,6 +24,7 @@ export interface AppDeps extends HealthDeps {
   hub?: GameHub;
   /** Engine reviews of finished games (optional in tests). */
   reviewer?: GameReviewer;
+  chat?: GameChat;
   /** Emails promoted to admin on sign-in (ADMIN_EMAILS). */
   admins?: string[];
   /** Called after an admin decision changes a tournament (e.g. a disqualification) so the runner reacts at once. */
@@ -49,7 +51,7 @@ export function createApp(deps: AppDeps) {
   app.use('/api/me/fair-play', signedIn, myFairPlayRouter(deps.db));
   app.use('/api/me', signedIn, meRouter(deps.db));
   if (deps.hub) {
-    app.use('/api/games', maybeUser, liveGamesRoute(deps.db), ...(deps.reviewer ? [reviewRouter(deps.reviewer)] : []), gamesRouter(deps.hub));
+    app.use('/api/games', maybeUser, liveGamesRoute(deps.db), ...(deps.reviewer ? [reviewRouter(deps.reviewer)] : []), gamesRouter(deps.hub, deps.chat));
     app.use('/api/admin/games', signedIn, requireAdmin, adminGamesRouter(deps.db, deps.hub));
   }
   app.use('/api/tournaments', playerTournamentsRouter(deps.db, signedIn), publicTournamentsRouter(deps.db, maybeUser));

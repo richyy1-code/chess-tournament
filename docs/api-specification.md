@@ -46,7 +46,7 @@ Clerk issues session tokens. The browser sends `Authorization: Bearer <token>`. 
 
 ### `GET /api/me`
 
-Returns the signed-in user: `{ id, email, username, role, rating, bio, avatarUrl, timeZone, createdAt }`.
+Returns the signed-in user: `{ id, email, username, role, bio, avatarUrl, timeZone, createdAt }`.
 
 ### `PATCH /api/me/profile`
 

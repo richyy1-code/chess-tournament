@@ -327,10 +327,11 @@ export class TournamentRunner {
   }
 
   private async players(tx: Tx | Db, tournamentId: string) {
-    return tx.select({ id: users.id, rating: schema.playerProfiles.rating })
+    const rows = await tx.select({ id: users.id })
       .from(registrations)
       .innerJoin(users, eq(users.id, registrations.playerId))
-      .innerJoin(schema.playerProfiles, eq(schema.playerProfiles.userId, users.id))
-      .where(and(eq(registrations.tournamentId, tournamentId), eq(registrations.status, 'registered')));
+      .where(and(eq(registrations.tournamentId, tournamentId), eq(registrations.status, 'registered')))
+      .orderBy(asc(registrations.registeredAt), asc(users.id));
+    return rows.map((r, i) => ({ id: r.id, seed: i + 1 }));
   }
 }

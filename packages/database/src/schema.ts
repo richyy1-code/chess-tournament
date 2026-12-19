@@ -43,7 +43,6 @@ export const users = pgTable('users', {
 
 export const playerProfiles = pgTable('player_profiles', {
   userId: uuid('user_id').primaryKey().references(() => users.id, { onDelete: 'cascade' }),
-  rating: integer('rating').notNull().default(1500),
   bio: text('bio'),
   avatarUrl: text('avatar_url'),
   /** IANA zone for display only; official times are UTC. */
@@ -206,6 +205,16 @@ export const gameAnalyses = pgTable('game_analyses', {
   summary: jsonb('summary').notNull(),
   createdAt: createdAt(),
 });
+
+/** Game chat. Spectators' messages are hidden from the players until the game ends. */
+export const gameMessages = pgTable('game_messages', {
+  id: id(),
+  gameId: uuid('game_id').notNull().references(() => games.id, { onDelete: 'cascade' }),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  role: text('role').$type<'white' | 'black' | 'spectator' | 'admin'>().notNull(),
+  text: text('text').notNull(),
+  createdAt: createdAt(),
+}, (t) => [index('game_messages_game_idx').on(t.gameId, t.createdAt)]);
 
 /** Engine review of a finished game, made on request. One per game. */
 export const gameReviews = pgTable('game_reviews', {

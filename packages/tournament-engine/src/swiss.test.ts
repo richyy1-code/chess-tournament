@@ -6,7 +6,7 @@ import type { LeagueGame, Player } from './types.ts';
 import type { GameResult } from '@ct/shared-types';
 
 const mkPlayers = (n: number): Player[] =>
-  Array.from({ length: n }, (_, i) => ({ id: `p${String(i + 1).padStart(3, '0')}`, rating: 2000 - i * 10 }));
+  Array.from({ length: n }, (_, i) => ({ id: `p${String(i + 1).padStart(3, '0')}`, seed: i + 1 }));
 
 /** Small seeded PRNG so simulations are repeatable. */
 function rng(seed: number) {

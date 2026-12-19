@@ -3,7 +3,7 @@ import type { LeagueGame, Player, PlayerId } from './types.ts';
 
 export interface PlayerRecord {
   id: PlayerId;
-  rating: number;
+  seed: number;
   points: number;
   wins: number;
   gamesPlayed: number;
@@ -28,7 +28,7 @@ export function buildRecords(players: Player[], games: LeagueGame[]): Map<Player
   const recs = new Map<PlayerId, PlayerRecord>();
   for (const p of players) {
     recs.set(p.id, {
-      id: p.id, rating: p.rating, points: 0, wins: 0, gamesPlayed: 0, opponents: [],
+      id: p.id, seed: p.seed, points: 0, wins: 0, gamesPlayed: 0, opponents: [],
       colors: '', hadBye: false, buchholz: 0, sonnebornBerger: 0,
     });
   }
@@ -77,7 +77,7 @@ export function buildRecords(players: Player[], games: LeagueGame[]): Map<Player
 
 /**
  * League tiebreak order (spec §3D leaves the rules to us):
- * points, Buchholz, Sonneborn-Berger, wins, rating, then id for a stable order.
+ * points, Buchholz, Sonneborn-Berger, wins, registration order, then id for a stable order.
  */
 export function compareRecords(a: PlayerRecord, b: PlayerRecord): number {
   return (
@@ -85,7 +85,7 @@ export function compareRecords(a: PlayerRecord, b: PlayerRecord): number {
     b.buchholz - a.buchholz ||
     b.sonnebornBerger - a.sonnebornBerger ||
     b.wins - a.wins ||
-    b.rating - a.rating ||
+    a.seed - b.seed ||
     (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
   );
 }

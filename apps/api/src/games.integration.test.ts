@@ -9,6 +9,7 @@ import { GameHub, GameError } from './modules/games/hub.ts';
 import { createGame, liveGames } from './modules/games/games.repo.ts';
 import { createTournament } from './modules/tournaments/tournaments.service.ts';
 import { createSocketServer, roomFor, type IO } from './sockets/index.ts';
+import { GameChat } from './modules/chat/chat.service.ts';
 import { ensureUser } from './modules/users/users.service.ts';
 import type { AuthAdapter } from './middleware/auth.ts';
 
@@ -268,6 +269,68 @@ describe.skipIf(!url)('game server (integration)', () => {
     await expect(hub.join(friendly, stranger.id, false)).rejects.toMatchObject({ code: 'forbidden' });
     await expect(hub.snapshot(friendly, null, false)).rejects.toMatchObject({ code: 'forbidden' });
     expect((await liveGames(db, 500)).some((g) => g.id === friendly)).toBe(false);
+  });
+
+  it('runs game chat: spectators are kept from the players until the game ends', async () => {
+    const hub = mkHub();
+    const chat = new GameChat(db);
+    const auth: AuthAdapter = {
+      middleware: (_q, _s, n) => n(), authId: () => null, verifyToken: async (t) => t,
+      profile: async (id) => ({ email: `${id}@test.local`, username: id }),
+    };
+    let io: IO | null = null;
+    hub['events'] = { publish: (v) => io?.to(roomFor(v.id)).emit('game:state', v) };
+    const http: Server = createServer();
+    io = createSocketServer(http, { corsOrigins: [], auth, resolve: (a) => ensureUser(db, a, () => auth.profile(a)), hub, chat });
+    await new Promise<void>((r) => http.listen(0, r));
+    const port = (http.address() as AddressInfo).port;
+    const client = (token?: string): Promise<Socket> =>
+      new Promise((resolve) => {
+        const s = connect(`http://localhost:${port}`, { auth: token ? { token } : {}, transports: ['websocket'] });
+        s.on('connect', () => resolve(s));
+      });
+    const emit = <T,>(s: Socket, ev: string, data: object) => new Promise<T>((r) => s.emit(ev, data, r));
+    const inbox = (s: Socket) => {
+      const got: { text: string; role: string }[] = [];
+      s.on('game:chat', (m) => got.push(m));
+      return got;
+    };
+
+    const t = await createTournament(db, white.id, {
+      name: `Chat ${run}`, maxParticipants: 4,
+      registrationClosesAt: new Date(Date.UTC(2034, 0, 1)).toISOString(), startsAt: new Date(Date.UTC(2034, 0, 2)).toISOString(),
+    });
+    const [round] = await db.insert(schema.tournamentRounds).values({ tournamentId: t.id, type: 'league', roundNumber: 1 }).returning();
+    const [p] = await db.insert(schema.pairings).values({ roundId: round.id, boardNumber: 1, whitePlayerId: white.id, blackPlayerId: black.id }).returning();
+    const id = (await createGame(db, { whitePlayerId: white.id, blackPlayerId: black.id, kind: 'league', pairingId: p.id, timeControl: { white: 900, black: 900, increment: 0 } })).id;
+    await hub.start(id);
+
+    const ws = await client(`g_white_${run}`);
+    const ss = await client(`g_stranger_${run}`);
+    const anon = await client();
+    const wIn = inbox(ws);
+    const sIn = inbox(ss);
+    for (const s of [ws, ss, anon]) expect(await emit(s, 'game:join', { gameId: id })).toMatchObject({ ok: true });
+
+    expect(await emit(anon, 'game:chat', { gameId: id, text: 'hi' })).toMatchObject({ ok: false, error: 'unauthenticated' });
+    expect(await emit(ws, 'game:chat', { gameId: id, text: '   ' })).toMatchObject({ ok: false, error: 'invalid' });
+    expect(await emit(ws, 'game:chat', { gameId: id, text: 'Good luck!' })).toMatchObject({ ok: true, message: { role: 'white', text: 'Good luck!' } });
+    expect(await emit(ss, 'game:chat', { gameId: id, text: 'Play Qh5' })).toMatchObject({ ok: true, message: { role: 'spectator' } });
+    await sleep(150);
+    expect(sIn.map((m) => m.text)).toEqual(['Good luck!', 'Play Qh5']);
+    expect(wIn.map((m) => m.text)).toEqual(['Good luck!']);
+    // History follows the same rule.
+    expect((await chat.history(id, { color: 'white', live: true })).map((m) => m.text)).toEqual(['Good luck!']);
+    expect((await chat.history(id, { color: null, live: true })).map((m) => m.text)).toEqual(['Good luck!', 'Play Qh5']);
+    // Too fast.
+    expect(await emit(ss, 'game:chat', { gameId: id, text: 'again' })).toMatchObject({ ok: false, error: 'rate_limited' });
+
+    // After the game, players see everything.
+    await hub.resign(id, black.id);
+    expect((await chat.history(id, { color: 'white', live: false })).map((m) => m.text)).toEqual(['Good luck!', 'Play Qh5']);
+
+    [ws, ss, anon].forEach((s) => s.disconnect());
+    io.close();
   });
 
   it('refuses unknown games', async () => {

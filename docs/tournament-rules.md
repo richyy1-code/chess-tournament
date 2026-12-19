@@ -66,7 +66,7 @@ The highest-ranked players qualify. League tiebreaks settle equal scores, in thi
 2. Buchholz (sum of opponents' points; byes add nothing)
 3. Sonneborn-Berger (points of beaten opponents plus half the points of drawn opponents)
 4. Number of wins
-5. Rating
+5. Registration order (earlier first). There are no ratings.
 
 ## Knockout
 

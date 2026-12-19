@@ -63,5 +63,7 @@ export function adminTournamentsRouter(db: Db): Router {
   r.post('/:id/open', action(svc.openRegistration));
   r.post('/:id/close', action(svc.closeRegistration));
   r.post('/:id/cancel', action(svc.cancelTournament));
+  // DELETE with a { reason } body, like the other admin actions.
+  r.delete('/:id', action(svc.deleteTournament));
   return r;
 }

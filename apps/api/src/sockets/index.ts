@@ -4,6 +4,7 @@ import { z } from 'zod';
 import type { ClientToServerEvents, ServerToClientEvents, Ack } from '@ct/shared-types';
 import type { AuthAdapter, ResolveUser, CurrentUser } from '../middleware/auth.ts';
 import { GameError, GameHub } from '../modules/games/hub.ts';
+import { GameChat } from '../modules/chat/chat.service.ts';
 
 export type IO = Server<ClientToServerEvents, ServerToClientEvents, Record<string, never>, { user?: CurrentUser; games: Set<string> }>;
 type Sock = Socket<ClientToServerEvents, ServerToClientEvents, Record<string, never>, { user?: CurrentUser; games: Set<string> }>;
@@ -23,7 +24,7 @@ function fail(ack: unknown, e: unknown) {
 
 export function createSocketServer(
   http: HttpServer,
-  deps: { corsOrigins: string[]; auth: AuthAdapter; resolve: ResolveUser; hub: GameHub },
+  deps: { corsOrigins: string[]; auth: AuthAdapter; resolve: ResolveUser; hub: GameHub; chat?: GameChat },
 ): IO {
   const io: IO = new Server(http, { cors: { origin: deps.corsOrigins, credentials: true } });
   const hub = deps.hub;
@@ -59,7 +60,7 @@ export function createSocketServer(
         if (socket.data.games.has(id)) return ack({ ok: true, ...(await hub.snapshot(id, uid, admin)) });
         const res = await hub.join(id, uid, admin);
         socket.data.games.add(id);
-        await socket.join(room(id));
+        await socket.join([room(id), `${room(id)}:${res.color ? 'players' : 'spectators'}`]);
         ack({ ok: true, ...res });
       } catch (e) {
         fail(ack, e instanceof z.ZodError ? new GameError('invalid', 'Invalid request') : e);
@@ -71,6 +72,8 @@ export function createSocketServer(
       if (typeof id !== 'string' || !socket.data.games.has(id)) return;
       socket.data.games.delete(id);
       await socket.leave(room(id));
+      await socket.leave(`${room(id)}:players`);
+      await socket.leave(`${room(id)}:spectators`);
       await hub.leave(id, socket.data.user?.id ?? null);
     });
 
@@ -123,6 +126,27 @@ export function createSocketServer(
         ack({ ok: true });
       } catch (e) {
         fail(ack, e instanceof z.ZodError ? new GameError('invalid', 'Invalid request') : e);
+      }
+    });
+
+    socket.on('game:chat', async (data, ack) => {
+      try {
+        const user = socket.data.user;
+        if (!user) throw new GameError('unauthenticated', 'Sign in to chat');
+        if (!deps.chat) throw new GameError('unavailable', 'Chat is off');
+        const id = gameId.parse(data?.gameId);
+        const text = z.string().max(2000).parse(data?.text);
+        if (!socket.data.games.has(id)) throw new GameError('not_joined', 'Join the game first');
+        const admin = user.role === 'admin';
+        const { view, color } = await hub.snapshot(id, user.id, admin);
+        const role = GameChat.roleFor(color, admin);
+        const message = await deps.chat.post(id, user, role, text);
+        // During play, spectators talk among themselves; players see it afterwards.
+        const target = GameChat.hiddenFromPlayers(role) && view.status === 'in_progress' ? `${room(id)}:spectators` : room(id);
+        io.to(target).emit('game:chat', message);
+        ack({ ok: true, message });
+      } catch (e) {
+        fail(ack, e instanceof z.ZodError ? new GameError('invalid', 'Invalid message') : e);
       }
     });
 

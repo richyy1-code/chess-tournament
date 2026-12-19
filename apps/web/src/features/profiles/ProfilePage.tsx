@@ -57,10 +57,7 @@ export function ProfilePage() {
           <p className="text-sm text-muted">{s.me.email}</p>
         </div>
       </div>
-      <div className="flex gap-2">
-        <span className="chip">Rating {s.me.rating}</span>
-        {s.me.role === 'admin' && <span className="chip border-accent/40 bg-accent/10 text-accent">Admin</span>}
-      </div>
+      {s.me.role === 'admin' && <span className="chip self-start border-accent/40 bg-accent/10 text-accent">Admin</span>}
       <label className={label}>
         <span>Username</span>
         <input id="username" className={input} value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} />

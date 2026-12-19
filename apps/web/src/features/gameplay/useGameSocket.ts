@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { io, type Socket } from 'socket.io-client';
-import type { Ack, ClientToServerEvents, Color, GameView, ServerToClientEvents } from '@ct/shared-types';
-import { API_URL, type TokenGetter } from '../../lib/api.ts';
+import type { Ack, ChatMessage, ClientToServerEvents, Color, GameView, ServerToClientEvents } from '@ct/shared-types';
+import { API_URL, api, type TokenGetter } from '../../lib/api.ts';
 
 type S = Socket<ServerToClientEvents, ClientToServerEvents>;
 export type Conn = 'connecting' | 'online' | 'offline';
@@ -18,6 +18,19 @@ export function useGameSocket(gameId: string, token: TokenGetter) {
   const [error, setError] = useState<string | null>(null);
   const [skew, setSkew] = useState(0);
   const sock = useRef<S | null>(null);
+  const [chat, setChat] = useState<ChatMessage[]>([]);
+  const status = view?.status;
+
+  // Chat history; fetched again when the game ends, since players then see spectators' messages too.
+  useEffect(() => {
+    let stop = false;
+    api<ChatMessage[]>(`/api/games/${gameId}/chat`, { token })
+      .then((list) => !stop && setChat((cur) => merge(list, cur)))
+      .catch(() => undefined);
+    return () => {
+      stop = true;
+    };
+  }, [gameId, token, status === 'in_progress']);
 
   useEffect(() => {
     const s: S = io(API_URL || undefined, {
@@ -42,6 +55,7 @@ export function useGameSocket(gameId: string, token: TokenGetter) {
     s.on('disconnect', () => setConn('offline'));
     s.on('connect_error', () => setConn('offline'));
     s.on('game:state', (v) => v.id === gameId && accept(v));
+    s.on('game:chat', (m) => m.gameId === gameId && setChat((cur) => merge(cur, [m])));
     return () => {
       s.emit('game:leave', { gameId });
       s.disconnect();
@@ -66,5 +80,17 @@ export function useGameSocket(gameId: string, token: TokenGetter) {
     resign: () => call((s, ack) => s.emit('game:resign', { gameId }, ack)),
     offerDraw: () => call((s, ack) => s.emit('game:draw:offer', { gameId }, ack)),
     respondDraw: (accept: boolean) => call((s, ack) => s.emit('game:draw:respond', { gameId, accept }, ack)),
+    chat,
+    sendChat: (text: string) =>
+      call<{ message: ChatMessage }>((s, ack) => s.emit('game:chat', { gameId, text }, ack)).then((r) => {
+        if (r.ok) setChat((cur) => merge(cur, [r.message]));
+        return r;
+      }),
   };
+}
+
+/** Merge message lists by id, oldest first, keeping the last 200. */
+function merge(a: ChatMessage[], b: ChatMessage[]) {
+  const byId = new Map([...a, ...b].map((m) => [m.id, m]));
+  return [...byId.values()].sort((x, y) => x.at.localeCompare(y.at)).slice(-200);
 }

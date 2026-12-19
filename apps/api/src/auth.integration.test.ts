@@ -42,7 +42,7 @@ describe.skipIf(!url)('auth and users (integration)', () => {
     const id = identity('alice');
     const res = await as(id).get('/api/me');
     expect(res.status).toBe(200);
-    expect(res.body).toMatchObject({ email: `alice_${run}@test.local`, role: 'player', rating: 1500, timeZone: 'UTC' });
+    expect(res.body).toMatchObject({ email: `alice_${run}@test.local`, role: 'player', timeZone: 'UTC' });
     expect(res.body.username).toMatch(/^alice_/);
     // Second request reuses the same row.
     expect((await as(id).get('/api/me')).body.id).toBe(res.body.id);

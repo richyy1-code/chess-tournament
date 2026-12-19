@@ -3,25 +3,27 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { api, errorText } from '../lib/api.ts';
 import { FairPlayAdmin } from '../features/fairplay/FairPlayAdmin.tsx';
-import { btnDanger, btnPrimary, input, label } from '../components/ui.ts';
+import { btn, btnDanger, btnPrimary, input, label } from '../components/ui.ts';
 import { StatusChip } from '../features/tournaments/StatusChip.tsx';
 import { useSession } from '../features/authentication/auth.tsx';
 import { type TournamentSummary } from '../features/tournaments/types.ts';
 import { useTimeFormat } from '../features/tournaments/time.ts';
 
-type Action = 'open' | 'close' | 'cancel';
+type Action = 'open' | 'close' | 'cancel' | 'delete';
 
 /** Common time controls (minutes + increment). Custom covers the rest. */
 const PRESETS: [number, number][] = [[3, 2], [5, 0], [10, 0], [10, 5], [15, 0], [15, 10], [30, 0]];
 const ACTIONS: Record<string, Action[]> = {
-  draft: ['open', 'cancel'],
-  registration_open: ['close', 'cancel'],
-  registration_closed: ['cancel'],
+  draft: ['open', 'cancel', 'delete'],
+  registration_open: ['close', 'cancel', 'delete'],
+  registration_closed: ['cancel', 'delete'],
   league: ['cancel'],
   knockout: ['cancel'],
   suspended: ['cancel'],
+  completed: ['delete'],
+  cancelled: ['delete'],
 };
-const ACTION_LABEL: Record<Action, string> = { open: 'Open registration', close: 'Close registration', cancel: 'Cancel' };
+const ACTION_LABEL: Record<Action, string> = { open: 'Open registration', close: 'Close registration', cancel: 'Cancel', delete: 'Delete…' };
 
 /** Local datetime-local value an hour (or n hours) from now, rounded to the half hour. */
 function inHours(n: number) {
@@ -39,6 +41,7 @@ export function AdminPage() {
   const [customTc, setCustomTc] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [reason, setReason] = useState<Record<string, string>>({});
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [friendly, setFriendly] = useState({ white: '', black: '', minutes: 15, reason: '' });
   const navigate = useNavigate();
@@ -89,6 +92,13 @@ export function AdminPage() {
     setBusy(true);
     setMsg(null);
     try {
+      if (action === 'delete') {
+        await api(`/api/admin/tournaments/${id}`, { method: 'DELETE', token: s.token, body: { reason: r } });
+        setConfirmDelete(null);
+        setList((xs) => xs.filter((x) => x.id !== id));
+        setMsg({ ok: true, text: 'Tournament deleted.' });
+        return;
+      }
       const res = await api<{ canStart?: boolean; participants?: number }>(`/api/admin/tournaments/${id}/${action}`, { method: 'POST', token: s.token, body: { reason: r } });
       setMsg({
         ok: res.canStart !== false,
@@ -219,8 +229,16 @@ export function AdminPage() {
                     onChange={(e) => setReason((x) => ({ ...x, [t.id]: e.target.value }))}
                   />
                   {ACTIONS[t.status].map((a) => (
-                    <button key={a} className={a === 'cancel' ? btnDanger : btnPrimary} disabled={busy} onClick={() => run(t.id, a)}>{ACTION_LABEL[a]}</button>
+                    <button key={a} className={a === 'cancel' || a === 'delete' ? btnDanger : btnPrimary} disabled={busy}
+                      onClick={() => (a === 'delete' ? setConfirmDelete(t.id) : run(t.id, a))}>{ACTION_LABEL[a]}</button>
                   ))}
+                </div>
+              )}
+              {confirmDelete === t.id && (
+                <div role="alert" className="reveal mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 p-3">
+                  <p className="mr-auto text-sm text-rose-800">Delete “{t.name}” for good? Its games, results and registrations go too. This can’t be undone.</p>
+                  <button className={btnDanger} disabled={busy} onClick={() => run(t.id, 'delete')}>Delete permanently</button>
+                  <button className={btn} disabled={busy} onClick={() => setConfirmDelete(null)}>Keep it</button>
                 </div>
               )}
             </li>

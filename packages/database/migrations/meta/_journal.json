@@ -29,6 +29,13 @@
       "when": 1797716566698,
       "tag": "0003_game_review",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797722468527,
+      "tag": "0004_chat_no_ratings",
+      "breakpoints": true
     }
   ]
 }
