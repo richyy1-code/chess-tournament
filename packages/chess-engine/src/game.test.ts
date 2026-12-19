@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { Game } from './game';
+import { Game } from './game.ts';
 
 describe('Game', () => {
   it('starts with 20 legal moves for white', () => {

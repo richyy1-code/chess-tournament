@@ -1,0 +1,15 @@
+{
+  "name": "@ct/chess-engine",
+  "version": "0.0.0",
+  "private": true,
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "exports": "./src/index.ts",
+  "scripts": {
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@ct/shared-types": "*",
+    "chess.js": "^1.4.0"
+  }
+}

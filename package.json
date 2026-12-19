@@ -1,22 +1,27 @@
 {
   "name": "chess-tournament",
   "private": true,
-  "version": "0.0.0",
+  "license": "GPL-3.0-or-later",
   "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
-    "dev": "vite",
-    "build": "tsc && vite build",
+    "dev": "concurrently -n api,web,workers -c blue,green,magenta \"npm run dev -w @ct/api\" \"npm run dev -w @ct/web\" \"npm run dev -w @ct/workers\"",
+    "build": "npm run build --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "vitest run",
-    "preview": "vite preview"
+    "db:generate": "npm run generate -w @ct/database",
+    "db:migrate": "npm run migrate -w @ct/database"
   },
   "devDependencies": {
-    "typescript": "~7.0.2",
-    "vite": "^8.4.3",
+    "@types/node": "^26.6.12",
+    "concurrently": "^10.1.0",
+    "typescript": "^7.1.2",
     "vitest": "^5.1.2"
-  },
-  "dependencies": {
-    "chess.js": "^1.4.0",
-    "chessground": "^9.2.1"
-  },
-  "license": "GPL-3.0-or-later"
+  }
 }

@@ -1,0 +1,18 @@
+@import 'tailwindcss';
+@import 'chessground/assets/chessground.base.css';
+@import 'chessground/assets/chessground.brown.css';
+@import 'chessground/assets/chessground.cburnett.css';
+
+@theme {
+  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+/* Promotion picker reuses chessground's piece sprites. */
+.promo-piece piece {
+  position: absolute;
+  inset: 4px;
+  width: auto;
+  height: auto;
+  transform: none;
+  background-size: cover;
+}

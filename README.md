@@ -1,29 +1,45 @@
 # Chess Tournament
 
-A chess tournament app. Step one: a playable two-player board.
+An online chess tournament platform: a Swiss league followed by a knockout, played at 15+0 in fixed, synchronized sessions. See [docs/tournament-rules.md](docs/tournament-rules.md) for the rules, [docs/architecture.md](docs/architecture.md) for the design and [docs/roadmap.md](docs/roadmap.md) for progress.
 
-- Board UI: [chessground](https://github.com/lichess-org/chessground) (the Lichess board, GPL-3.0)
-- Rules: [chess.js](https://github.com/jhlywa/chess.js) (legal moves, check/mate, draws, SAN/PGN)
-- Tooling: Vite + TypeScript, Vitest for tests
+Practice board (static build): https://richyy1-code.github.io/chess-tournament/
 
-## Run it
+## Stack
 
-```sh
-npm install
-npm run dev      # http://localhost:5173
-npm test         # rules tests
-npm run build    # static site in dist/
+TypeScript monorepo (npm workspaces): React + Vite + Tailwind and [chessground](https://github.com/lichess-org/chessground) on the web, Node + Express + Socket.IO for the API, PostgreSQL via Drizzle, and Redis + BullMQ for background jobs. chess.js handles move rules.
+
+```
+apps/web        apps/api        apps/workers
+packages/shared-types  chess-engine  tournament-engine  validation  database
 ```
 
-## Deploy
+## Getting started
 
-Every push to `main` builds the app and deploys `dist/` to GitHub Pages via `.github/workflows/deploy.yml`. In the repo's Settings → Pages, Source must be set to **GitHub Actions**.
+Requires Node 22+ and Docker (or local Postgres 16 and Redis 7).
 
-## Layout
+```sh
+cp .env.example .env
+docker compose up -d     # Postgres + Redis
+npm install
+npm run db:migrate       # apply migrations
+npm run dev              # api :3001, web :5173, workers
+```
 
-- `src/game.ts` wraps chess.js and translates to chessground's shapes (legal destinations, last move, status text). No DOM code, so it is unit tested in `src/game.test.ts`.
-- `src/main.ts` mounts the board, handles promotion choice, undo, flip and the move list.
+Open http://localhost:5173. The header shows whether the API, database and Redis are reachable.
+
+| Command | What it does |
+|---|---|
+| `npm test` | All unit tests. Database tests also run when `DATABASE_URL` is set. |
+| `npm run typecheck` | Type-check every workspace |
+| `npm run build` | Build web, API and workers |
+| `npm run db:generate` | Create a migration after editing `packages/database/src/schema.ts` |
+
+## Deploying
+
+- **CI:** every PR typechecks, migrates a fresh Postgres, runs the tests and builds.
+- **Render:** `render.yaml` is a Blueprint for the API, worker, web app, Postgres and Redis.
+- **GitHub Pages:** pushes to `main` publish the web build (the practice board) via `.github/workflows/deploy.yml`.
 
 ## License
 
-Because chessground is GPL-3.0, this project is GPL-3.0-or-later.
+GPL-3.0-or-later, because chessground is GPL-3.0.

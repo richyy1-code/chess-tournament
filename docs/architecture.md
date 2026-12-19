@@ -1,0 +1,52 @@
+# Architecture
+
+## Subsystems
+
+| Subsystem | Responsibility | Lives in |
+|---|---|---|
+| Frontend | Player and admin UI (React, Vite, Tailwind) | `apps/web` |
+| Player system | Profiles, registration, dashboards | `apps/web`, `apps/api/src/modules/users`, `registrations` |
+| Admin system | Tournaments, monitoring, control | `apps/web`, `apps/api/src/modules/tournaments` |
+| Tournament engine | Pairings, standings, qualification, brackets. Pure and fully unit-tested | `packages/tournament-engine` |
+| Scheduling engine | Sessions, clocks, availability, conflicts | `apps/api/src/modules/scheduling`, `apps/workers/src/scheduling` |
+| Chess engine | Legal moves (chess.js), Stockfish analysis | `packages/chess-engine`, `apps/workers/src/stockfish` |
+| Fair-play engine | Anomaly detection and review | `apps/api/src/modules/fairplay`, workers |
+| Data | PostgreSQL (Drizzle), Redis (BullMQ) | `packages/database`, `apps/workers` |
+
+The scheduling engine decides when games start. The chess engine decides whether moves are legal. The tournament engine has no I/O: the API and workers call it and persist the results. The web app displays decisions and the API enforces them.
+
+## Repository layout
+
+```
+apps/
+  web/        React + Vite + Tailwind; chessground board
+  api/        Express + Socket.IO; REST under /api, realtime on /socket.io
+  workers/    BullMQ consumers (tournament jobs, scheduling, Stockfish, notifications)
+packages/
+  shared-types/       Enums, rule constants, API and socket types (no runtime deps)
+  chess-engine/       chess.js wrapper used by both browser and server
+  tournament-engine/  Pure tournament rules
+  validation/         zod input schemas shared by forms and API
+  database/           Drizzle schema, migrations, client
+docs/
+```
+
+Workspace packages export TypeScript source. Vite compiles them for the web app, and tsup bundles them into `apps/api/dist` and `apps/workers/dist`.
+
+## Real-time games (milestone 4)
+
+The server is authoritative. A move goes from the browser to the server, which checks the turn, the legality and the official clock. It then saves the move with a timestamp and broadcasts the new position and clock state. The browser only draws the countdown from the server's values: remaining time per side, the side to move and the time of the last clock transition. It never reports remaining time to the server.
+
+Each game record holds a unique id, two authenticated player ids, its tournament and round, the starting position, an ordered move history with timestamps, the result, the final FEN and a PGN. The `moves` primary key `(game_id, ply)` rejects duplicate submissions.
+
+## Data
+
+Game records are the source of truth. `standings` is a cache rebuilt from verified results. See `packages/database/src/schema.ts` for the schema. Migrations live in `packages/database/migrations` and are generated with `npm run db:generate`.
+
+## Stack
+
+TypeScript everywhere. React + Vite + Tailwind, Node + Express + Socket.IO, PostgreSQL + Drizzle, Redis + BullMQ, chess.js, Stockfish, Clerk for auth, Vitest + Playwright for tests, Render for hosting. GitHub Pages only serves the static practice board and docs.
+
+## Deployment
+
+`render.yaml` defines the API, worker, static web app, Postgres and Redis (Key Value). CI (`.github/workflows/ci.yml`) typechecks, migrates a fresh Postgres, tests and builds every PR.
