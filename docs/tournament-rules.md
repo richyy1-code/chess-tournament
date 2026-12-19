@@ -4,7 +4,7 @@ The rules the tournament engine and scheduler must enforce. Source: Chess tourna
 
 ## Format
 
-- Time control: 15+0 rapid.
+- Time control: set by the admin for each tournament when creating it (15+0 rapid by default; presets from 3+2 to 30+0, or custom). It can't change once registration opens.
 - A Swiss league, followed by a single-elimination knockout.
 - Several tournaments can run at the same time.
 
@@ -70,19 +70,19 @@ The highest-ranked players qualify. League tiebreaks settle equal scores, in thi
 
 ## Knockout
 
-Each matchup has three 15+0 games:
+Each matchup has three games at the tournament's time control:
 
 1. Game 1: player A is White.
 2. Game 2: player B is White.
 3. Game 3: colours are assigned at random.
 
-A 1.5 to 1.5 aggregate goes to **Armageddon**: White 5+0, Black 4+0, and Black advances on a draw. The player who had Black in game 3 takes White in Armageddon (our choice; the spec leaves it open). A matchup ends early once a player reaches 2 points.
+A 1.5 to 1.5 aggregate goes to **Armageddon**: White 5+0, Black 4+0 (for tournaments faster than 5 minutes a side: White gets the tournament's base time and Black 80% of it), and Black advances on a draw. The player who had Black in game 3 takes White in Armageddon (our choice; the spec leaves it open). A matchup ends early once a player reaches 2 points.
 
 Bracket seeding is standard: 1 v Q, 2 v Q−1 and so on, placed so seeds 1 and 2 can only meet in the final. The higher seed is player A. The knockout continues until one champion remains.
 
 ## Scheduling
 
-- Every standard game gets a fixed **30-minute session** (15:00 per side). The session stays reserved even if the game ends early.
+- Every standard game gets a fixed **session** long enough for both clocks to run out, plus 40 moves of increment each, rounded up to 5 minutes (at least 10). 15+0 gives the spec's 30 minutes, 10+5 also 30, 3+2 gives 10. The session stays reserved even if the game ends early.
 - All league pairings in a round start together. All knockout matchups in a bracket round start together, and their games use the same slots. A matchup gets three consecutive sessions.
 - When a game ends early, the board turns read-only and shows the result and a countdown to the next game.
 - When a clock runs out, the server decides the result.
@@ -107,6 +107,12 @@ Reservations: all known league sessions are reserved for registered players. Kno
 - If they don't, the game is marked abandoned and the opponent wins by forfeit. An admin can review exceptional circumstances.
 - A browser refresh never resets the clock or restores an earlier position.
 - If an outage affects a whole round, admins can suspend the tournament and reschedule it.
+
+## Watching and reviewing
+
+- Anyone, signed in or not, can watch a tournament game live. Friendly test games are private to their players and admins.
+- After a game, its players (and admins) can review it with Stockfish: every move gets an evaluation, the engine's best move, and a label (best, good, inaccuracy, mistake, blunder) from how much it lowered the mover's winning chances (5, 10 and 15 points). Each side gets an accuracy score.
+- Players can keep private notes on any move, or on the whole game.
 
 ## Fair play
 

@@ -1,5 +1,4 @@
 import { BrowserRouter, Link, NavLink, Route, Routes, useLocation } from 'react-router';
-import { Crown } from 'lucide-react';
 import { ApiStatus } from './components/ApiStatus.tsx';
 import { AccountMenu } from './features/authentication/AccountMenu.tsx';
 import { AuthProvider } from './features/authentication/auth.tsx';
@@ -9,6 +8,7 @@ import { PlayPage } from './pages/PlayPage.tsx';
 import { TournamentsPage } from './features/tournaments/TournamentsPage.tsx';
 import { TournamentPage } from './features/tournaments/TournamentPage.tsx';
 import { GamePage } from './features/gameplay/GamePage.tsx';
+import { ReviewPage } from './features/gameplay/ReviewPage.tsx';
 import { MyGamesPage } from './features/gameplay/MyGamesPage.tsx';
 
 const NAV = [
@@ -19,14 +19,14 @@ const NAV = [
 
 function Nav() {
   return (
-    <nav className="flex items-center gap-1 rounded-full border border-white/10 bg-white/5 p-1 backdrop-blur-xl">
+    <nav className="flex items-center gap-1 rounded-full border border-line bg-surface p-1">
       {NAV.map(([to, label]) => (
         <NavLink
           key={to}
           to={to}
           className={({ isActive }) =>
             `rounded-full px-4 py-2 text-sm font-medium transition duration-300 ${
-              isActive ? 'bg-white text-zinc-900 shadow-lg shadow-fuchsia-500/20' : 'text-zinc-300 hover:bg-white/10 hover:text-white'
+              isActive ? 'bg-ink text-paper' : 'text-ink-soft hover:bg-ink/[0.06] hover:text-ink'
             }`}
         >
           {label}
@@ -48,9 +48,10 @@ function Page() {
         <Route path="/practice" element={<PlayPage />} />
         <Route path="/games" element={<MyGamesPage />} />
         <Route path="/games/:id" element={<GamePage />} />
+        <Route path="/games/:id/review" element={<ReviewPage />} />
         <Route path="/profile" element={<ProfilePage />} />
         <Route path="/admin" element={<AdminPage />} />
-        <Route path="*" element={<p className="py-16 text-center text-zinc-400">Page not found.</p>} />
+        <Route path="*" element={<p className="py-16 text-center text-muted">Page not found.</p>} />
       </Routes>
     </main>
   );
@@ -60,13 +61,11 @@ export function App() {
   return (
     <BrowserRouter basename={import.meta.env.BASE_URL}>
       <AuthProvider>
-        <header className="sticky top-0 z-20 mb-6 border-b border-white/5 bg-ink/60 backdrop-blur-xl">
+        <header className="sticky top-0 z-20 mb-6 border-b border-line bg-paper/90 backdrop-blur">
           <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-            <Link to="/" className="flex items-center gap-2.5 text-lg font-semibold tracking-tight">
-              <span className="grid size-9 place-items-center rounded-xl bg-linear-to-br from-violet-500 via-fuchsia-500 to-amber-400 shadow-lg shadow-fuchsia-500/30">
-                <Crown className="size-5 text-white" strokeWidth={2.25} />
-              </span>
-              <span className="hidden sm:inline">Chess Tournament</span>
+            <Link to="/" className="flex items-center gap-2.5 font-semibold">
+              <span aria-hidden className="grid size-9 place-items-center rounded-full bg-accent pb-0.5 text-2xl leading-none text-paper">♞</span>
+              <span className="hidden font-display text-xl sm:inline">Chess Tournament</span>
               <ApiStatus />
             </Link>
             <Nav />

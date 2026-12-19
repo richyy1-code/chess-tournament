@@ -47,10 +47,10 @@ export function LiveGames({ tournamentId }: { tournamentId?: string }) {
         {shown.slice(0, 9).map((g, i) => (
           <li key={g.id} style={{ '--i': i } as React.CSSProperties}>
             <Link to={`/games/${g.id}`} className="card card-hover flex items-center gap-3 p-4">
-              <Radio className="size-5 shrink-0 text-rose-300" aria-hidden />
+              <Radio className="size-5 shrink-0 text-rose-700" aria-hidden />
               <span className="min-w-0">
-                <span className="block truncate font-semibold">{g.white} <span className="text-zinc-500">vs</span> {g.black}</span>
-                <span className="block truncate text-sm text-zinc-400">{tournamentId ? label(g) : `${g.tournamentName} · ${label(g)}`}</span>
+                <span className="block truncate font-semibold">{g.white} <span className="text-muted">vs</span> {g.black}</span>
+                <span className="block truncate text-sm text-muted">{tournamentId ? label(g) : `${g.tournamentName} · ${label(g)}`}</span>
               </span>
               <span className="chip ml-auto shrink-0">Watch</span>
             </Link>

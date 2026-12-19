@@ -40,20 +40,20 @@ export function NextGame({ t, meId }: { t: TournamentDetail; meId?: string }) {
   const opponent = names.get(white ? g.blackPlayerId : g.whitePlayerId) ?? 'your opponent';
   const live = g.status === 'in_progress';
   return (
-    <div className="spotlight relative mt-6 flex flex-wrap items-center justify-between gap-3 overflow-hidden rounded-2xl border border-fuchsia-400/30 bg-linear-to-r from-violet-600/30 via-fuchsia-600/25 to-pink-600/20 p-5">
+    <div className="relative mt-6 flex flex-wrap items-center justify-between gap-3 overflow-hidden rounded-xl border border-accent/30 bg-accent text-paper p-5">
       <div>
-        <p className="text-sm text-fuchsia-300">{live ? 'Your game is live' : 'Your next game'}</p>
+        <p className="text-sm text-paper/75">{live ? 'Your game is live' : 'Your next game'}</p>
         <p className="font-semibold">
           vs {opponent}, you play {white ? 'White' : 'Black'}
           {g.kind === 'armageddon' && ' (Armageddon)'}
         </p>
         {!live && g.scheduledStart && (
-          <p className="text-sm text-zinc-300">
+          <p className="text-sm text-paper/75">
             {fmt.dateTime(g.scheduledStart)}, starts in <span className="tabular-nums">{until(Date.parse(g.scheduledStart) - now)}</span>
           </p>
         )}
       </div>
-      <Link to={`/games/${g.id}`} className="inline-flex h-12 items-center rounded-xl bg-white px-6 text-sm font-semibold text-zinc-900 shadow-lg transition hover:scale-[1.03] active:scale-[0.97]">
+      <Link to={`/games/${g.id}`} className="inline-flex h-12 items-center rounded-lg bg-paper px-6 text-sm font-semibold text-ink transition hover:bg-white active:scale-[0.97]">
         {live ? 'Play now' : 'Open board'}
       </Link>
     </div>
@@ -68,18 +68,18 @@ export function Standings({ t }: { t: TournamentDetail }) {
       <h3 className="mt-10 text-xl font-semibold tracking-tight">League standings</h3>
       <div className="mt-3 overflow-x-auto card">
         <table className="w-full text-sm">
-          <thead className="text-left text-zinc-400">
+          <thead className="text-left text-muted">
             <tr>
               <th className="px-3 py-2">#</th><th className="px-3 py-2">Player</th><th className="px-3 py-2 text-right">Pts</th>
               <th className="px-3 py-2 text-right">Played</th><th className="px-3 py-2 text-right">Buchholz</th>
               <th className="px-3 py-2 text-right">SB</th><th className="px-3 py-2 text-right">Wins</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-white/5 tabular-nums">
+          <tbody className="divide-y divide-line tabular-nums">
             {t.standings.map((s) => (
-              <tr key={s.playerId} className={ko && s.qualified ? 'bg-emerald-400/10' : ''}>
+              <tr key={s.playerId} className={ko && s.qualified ? 'bg-emerald-50' : ''}>
                 <td className="px-3 py-2">{s.rank ?? '–'}</td>
-                <td className="px-3 py-2">{s.username}{s.hadBye && <span className="ml-1 text-xs text-zinc-400">(bye)</span>}</td>
+                <td className="px-3 py-2">{s.username}{s.hadBye && <span className="ml-1 text-xs text-muted">(bye)</span>}</td>
                 <td className="px-3 py-2 text-right font-semibold">{s.points}</td>
                 <td className="px-3 py-2 text-right">{s.gamesPlayed}</td>
                 <td className="px-3 py-2 text-right">{s.tiebreaks.buchholz ?? 0}</td>
@@ -105,12 +105,12 @@ function LeaguePairing({ p, names }: { p: RoundPairing; names: Names }) {
   const row = (
     <>
       <span className="truncate">{names.get(p.whitePlayerId)}</span>
-      <span className="text-center text-zinc-300 tabular-nums">{p.blackPlayerId ? (g ? score(g) : 'vs') : 'bye'}</span>
+      <span className="text-center text-ink-soft tabular-nums">{p.blackPlayerId ? (g ? score(g) : 'vs') : 'bye'}</span>
       <span className="truncate text-right">{p.blackPlayerId ? names.get(p.blackPlayerId) : ''}</span>
     </>
   );
   const cls = 'grid grid-cols-[1fr_4rem_1fr] gap-2 px-4 py-2 text-sm';
-  return g ? <Link to={`/games/${g.id}`} className={`${cls} hover:bg-white/5`}>{row}</Link> : <div className={cls}>{row}</div>;
+  return g ? <Link to={`/games/${g.id}`} className={`${cls} hover:bg-ink/[0.03]`}>{row}</Link> : <div className={cls}>{row}</div>;
 }
 
 /** Match score for player A (white in game 1), counting only the regular games. */
@@ -130,7 +130,7 @@ function matchScore(p: RoundPairing) {
 function KnockoutMatch({ p, names }: { p: RoundPairing; names: Names }) {
   const [a, b] = matchScore(p);
   const side = (id: string, pts: number) => (
-    <div className={`flex justify-between gap-3 ${p.winnerId === id ? 'font-semibold text-emerald-300' : p.winnerId ? 'text-zinc-400' : ''}`}>
+    <div className={`flex justify-between gap-3 ${p.winnerId === id ? 'font-semibold text-emerald-700' : p.winnerId ? 'text-muted' : ''}`}>
       <span className="truncate">{names.get(id)}</span>
       <span className="tabular-nums">{pts}</span>
     </div>
@@ -141,7 +141,7 @@ function KnockoutMatch({ p, names }: { p: RoundPairing; names: Names }) {
       {p.blackPlayerId && side(p.blackPlayerId, b)}
       <div className="mt-2 flex flex-wrap gap-1">
         {p.games.map((g) => (
-          <Link key={g.id} to={`/games/${g.id}`} className="rounded bg-white/10 px-2 py-0.5 text-xs hover:bg-white/20" title={g.kind === 'armageddon' ? 'Armageddon' : `Game ${g.gameNumber}`}>
+          <Link key={g.id} to={`/games/${g.id}`} className="rounded bg-ink/[0.06] px-2 py-0.5 text-xs hover:bg-ink/[0.06]" title={g.kind === 'armageddon' ? 'Armageddon' : `Game ${g.gameNumber}`}>
             {g.kind === 'armageddon' ? 'A' : `G${g.gameNumber}`} {score(g)}
           </Link>
         ))}
@@ -169,7 +169,7 @@ export function Rounds({ t }: { t: TournamentDetail }) {
           <div className="mt-3 grid gap-4 overflow-x-auto pb-2" style={{ gridTemplateColumns: `repeat(${ko.length}, minmax(11rem, 1fr))` }}>
             {ko.map((r) => (
               <div key={r.round} className="flex flex-col justify-around gap-3">
-                <p className="text-xs uppercase tracking-wide text-zinc-400">{koTitle(r)}</p>
+                <p className="text-xs uppercase tracking-wide text-muted">{koTitle(r)}</p>
                 {r.pairings.map((p) => <KnockoutMatch key={p.id} p={p} names={names} />)}
               </div>
             ))}
@@ -181,8 +181,8 @@ export function Rounds({ t }: { t: TournamentDetail }) {
           <h3 className="mt-10 text-xl font-semibold tracking-tight">League rounds</h3>
           {[...league].reverse().map((r) => (
             <div key={r.round} className="mt-3">
-              <p className="text-sm text-zinc-400">Round {r.round}{r.completed ? '' : ' (in progress)'}</p>
-              <div className="mt-1 divide-y divide-white/5 card">
+              <p className="text-sm text-muted">Round {r.round}{r.completed ? '' : ' (in progress)'}</p>
+              <div className="mt-1 divide-y divide-line card">
                 {r.pairings.map((p) => <LeaguePairing key={p.id} p={p} names={names} />)}
               </div>
             </div>

@@ -73,6 +73,33 @@ export const RULES = {
   knockoutGamesPerMatch: 3,
 } as const;
 
+/** "15+0", "3+2": minutes per side + increment seconds. */
+export function formatTimeControl(tc: TimeControl) {
+  const m = tc.white / 60;
+  return `${Number.isInteger(m) ? m : m.toFixed(1)}+${tc.increment}`;
+}
+
+/**
+ * Session length for a time control: both clocks used up, with 40 moves of
+ * increment each, rounded up to 5 minutes. 15+0 gives the spec's 30 minutes.
+ */
+export function sessionMinutesFor(tc: TimeControl) {
+  const seconds = tc.white + tc.black + 80 * tc.increment;
+  return Math.max(10, Math.ceil(seconds / 60 / 5) * 5);
+}
+
+/** Armageddon clocks: 5+0 vs 4+0 per the spec, shortened for faster events. */
+export function armageddonFor(tc: TimeControl): TimeControl {
+  if (tc.white >= RULES.armageddon.white) return RULES.armageddon;
+  return { white: tc.white, black: Math.round(tc.white * 0.8), increment: 0 };
+}
+
+/** Minutes held after each knockout round for a possible Armageddon game. */
+export function armageddonReserveFor(tc: TimeControl) {
+  const a = armageddonFor(tc);
+  return Math.ceil(((a.white + a.black) / 60 + 6) / 5) * 5;
+}
+
 export interface HealthResponse {
   status: 'ok' | 'degraded';
   version: string;
@@ -134,4 +161,43 @@ export interface ClientToServerEvents {
   /** Offer a draw. If the opponent already offered one, this accepts it. */
   'game:draw:offer': (data: { gameId: string }, ack: Ack) => void;
   'game:draw:respond': (data: { gameId: string; accept: boolean }, ack: Ack) => void;
+}
+
+// ---------- game review ----------
+
+export type MoveKind = 'best' | 'good' | 'inaccuracy' | 'mistake' | 'blunder';
+
+export interface ReviewedMove {
+  ply: number;
+  side: Color;
+  uci: string;
+  san: string;
+  best: string;
+  bestSan: string | null;
+  /** Centipawns from White's point of view, before and after the move. */
+  before: number;
+  after: number;
+  /** Drop in the mover's winning chances, percentage points. */
+  drop: number;
+  kind: MoveKind;
+}
+
+export interface SideReview {
+  accuracy: number;
+  inaccuracies: number;
+  mistakes: number;
+  blunders: number;
+}
+
+/** GET /api/games/:id/review */
+export interface GameReview {
+  status: 'none' | 'pending' | 'ready' | 'failed';
+  /** Positions analysed and the total, while pending. */
+  progress: number;
+  total: number;
+  depth: number | null;
+  moves: ReviewedMove[] | null;
+  sides: Record<Color, SideReview> | null;
+  /** The signed-in user's notes, by ply (0 = the whole game). */
+  notes: Record<number, string>;
 }

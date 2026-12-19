@@ -1,6 +1,11 @@
 /** Input schemas shared by the web forms and the API. */
 import { z } from 'zod';
 
+export const timeControlSchema = z.object({
+  minutes: z.number().min(1).max(90).multipleOf(0.5),
+  increment: z.int().min(0).max(60),
+}).strict();
+
 export const createTournamentSchema = z
   .object({
     name: z.string().trim().min(3).max(120),
@@ -11,6 +16,8 @@ export const createTournamentSchema = z
     maxParticipants: z.int().min(4).max(1024),
     /** Admin override of the default league round count. */
     leagueRounds: z.int().min(1).max(12).optional(),
+    /** Minutes per side and increment seconds. Defaults to 15+0. */
+    timeControl: timeControlSchema.optional(),
   })
   .strict()
   .refine((t) => Date.parse(t.registrationClosesAt) < Date.parse(t.startsAt), {
@@ -58,6 +65,7 @@ export const updateTournamentSchema = z
     startsAt: z.iso.datetime().optional(),
     maxParticipants: z.int().min(4).max(1024).optional(),
     leagueRounds: z.int().min(1).max(12).nullable().optional(),
+    timeControl: timeControlSchema.optional(),
     reason: z.string().trim().min(3).max(500),
   })
   .strict();

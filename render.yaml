@@ -36,6 +36,9 @@ services:
       # Stockfish search depth for fair-play checks. Lower is lighter on the free plan; 0 turns it off.
       - key: FAIR_PLAY_DEPTH
         value: "10"
+      # Stockfish depth for player game reviews; 0 turns reviews off.
+      - key: REVIEW_DEPTH
+        value: "12"
       # Publishable keys are public.
       - key: CLERK_PUBLISHABLE_KEY
         value: pk_test_Zmlyc3QtbmFyd2hhbC02MTkxLmNsZXJrLmFjY291bnRzLmRldiQ

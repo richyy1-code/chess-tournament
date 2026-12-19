@@ -14,7 +14,7 @@ function DevSignIn({ signIn }: { signIn(name: string): void }) {
   return (
     <form onSubmit={submit} className="flex items-center gap-2 text-sm">
       <input id="dev-user" aria-label="Dev user name" placeholder="Name" value={name} onChange={(e) => setName(e.target.value)}
-        className="h-11 w-28 rounded-xl border border-white/10 bg-white/5 px-3" />
+        className="h-11 w-28 rounded-xl border border-line bg-ink/[0.03] px-3" />
       <button className={btnPrimary}>Dev sign in</button>
     </form>
   );
@@ -25,11 +25,11 @@ function Signed({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex items-center gap-2 text-sm">
       {s.me?.role === 'admin' && (
-        <Link to="/admin" className="chip h-9 border-fuchsia-400/30 bg-fuchsia-500/10 px-3 text-fuchsia-200 hover:bg-fuchsia-500/20">
+        <Link to="/admin" className="chip h-9 border-accent/40 bg-accent/10 px-3 text-accent hover:bg-accent/10">
           <ShieldCheck className="size-4" />Admin
         </Link>
       )}
-      <Link to="/profile" className="rounded-full px-3 py-2 font-medium text-zinc-200 hover:bg-white/10">{s.me?.username ?? 'Profile'}</Link>
+      <Link to="/profile" className="rounded-full px-3 py-2 font-medium text-ink-soft hover:bg-ink/[0.06]">{s.me?.username ?? 'Profile'}</Link>
       {children}
     </div>
   );

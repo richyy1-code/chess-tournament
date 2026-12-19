@@ -94,8 +94,8 @@ Every action body includes `reason` (3 to 500 chars), which is written to `audit
 | Method | Path | Notes |
 |---|---|---|
 | GET | `/api/admin/tournaments` | Includes drafts |
-| POST | `/api/admin/tournaments` | `{ name, description?, registrationClosesAt, startsAt, maxParticipants (4 to 1024), leagueRounds? }`. Creates a draft |
-| PATCH | `/api/admin/tournaments/:id` | Times, size and round override can change only in draft. Name and description can change until the tournament ends |
+| POST | `/api/admin/tournaments` | `{ name, description?, registrationClosesAt, startsAt, maxParticipants (4 to 1024), leagueRounds?, timeControl? { minutes, increment } }`. Creates a draft. The time control sets the session length and Armageddon clocks |
+| PATCH | `/api/admin/tournaments/:id` | Times, size, round override and time control can change only in draft. Name and description can change until the tournament ends |
 | POST | `/api/admin/tournaments/:id/open` | Draft → registration open. Lays out and stores the full schedule for `maxParticipants` |
 | POST | `/api/admin/tournaments/:id/close` | Locks the field and returns `{ participants, canStart }`. Drops surplus rounds (trailing league rounds, leading knockout rounds). Session times never move |
 | POST | `/api/admin/tournaments/:id/cancel` | Releases all reservations |
@@ -113,7 +113,11 @@ With `DEV_AUTH=true` (refused when `NODE_ENV=production`), `Authorization: Beare
 
 | Method | Path | Notes |
 |---|---|---|
-| GET | `/api/games/:id` | `{ view, color }` for a player or admin |
+| GET | `/api/games/:id` | `{ view, color }`. Public for tournament games; friendly games need a player or admin. `view.watchers` counts spectators |
+| GET | `/api/games/live` | Tournament games in progress (public) |
+| GET | `/api/games/:id/review` | Players and admins: engine review (`status` none, pending, ready or failed), plus the caller's notes |
+| POST | `/api/games/:id/review` | Players and admins: start the review of a finished game (202). Runs once per game |
+| PUT | `/api/games/:id/notes/:ply` | `{ text }` (up to 2000 chars, empty deletes). Private to the caller. Ply 0 is the whole game |
 | GET | `/api/me/games` | The signed-in user's last 50 games |
 | POST | `/api/admin/games` | Admin: `{ white, black, minutes?, reason }` (usernames). Starts a friendly test game now |
 

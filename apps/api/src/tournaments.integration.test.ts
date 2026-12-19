@@ -173,4 +173,31 @@ describe.skipIf(!url)('tournament management (integration)', () => {
     expect(bad.status).toBe(400);
     expect((await as('p1').get('/api/tournaments/not-a-uuid')).status).toBe(404);
   });
+  it('sets the time control per tournament; sessions and Armageddon follow it', async () => {
+    const res = await as('admin').post('/api/admin/tournaments', {
+      name: `Blitz ${run}`, maxParticipants: 8, registrationClosesAt: iso(base + 400 * HOUR), startsAt: iso(base + 401 * HOUR),
+      timeControl: { minutes: 3, increment: 2 },
+    });
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    expect(res.body.settings).toMatchObject({
+      timeControl: { white: 180, black: 180, increment: 2 }, sessionMinutes: 10, armageddon: { white: 180, black: 144, increment: 0 }, tiebreakReserveMinutes: 15,
+    });
+    const id = res.body.id as string;
+    const list = await as('admin').get('/api/admin/tournaments');
+    expect(list.body.find((t: { id: string }) => t.id === id).timeControl).toEqual({ white: 180, black: 180, increment: 2 });
+    // Sessions are 10 minutes apart once registration opens.
+    await as('admin').post(`/api/admin/tournaments/${id}/open`, reason);
+    const detail = await as('admin').get(`/api/tournaments/${id}`);
+    expect(detail.body.timeControl).toEqual({ white: 180, black: 180, increment: 2 });
+    const [a, b] = detail.body.schedule;
+    expect(Date.parse(b.startsAt) - Date.parse(a.startsAt)).toBe(10 * 60_000);
+    // Fixed once registration is open.
+    const patch = await as('admin').patch(`/api/admin/tournaments/${id}`, { timeControl: { minutes: 10, increment: 0 }, reason: 'change' });
+    expect(patch.status).toBe(409);
+    // Bad values are refused.
+    const bad = await as('admin').post('/api/admin/tournaments', {
+      name: `Bad ${run}`, maxParticipants: 8, registrationClosesAt: iso(base + 500 * HOUR), startsAt: iso(base + 501 * HOUR), timeControl: { minutes: 0, increment: 0 },
+    });
+    expect(bad.status).toBe(400);
+  });
 });

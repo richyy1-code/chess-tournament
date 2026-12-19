@@ -11,7 +11,7 @@ Each milestone ships a working deliverable and passes its tests before the next 
 | 5 | League and knockout engine | Swiss pairings, standings, qualification, brackets, three-game matchups, Armageddon | Done (engine PR 4, wiring PR 8) |
 | 6 | Scheduling | Fixed sessions, multiple tournaments, availability, conflicts, auto progression | Done (PR 8); availability preferences are stored but not used for pairing yet |
 | 7 | Fair play | Stockfish analysis, reports, admin review, appeals | Done (PR 15) |
-| 8 | Launch prep | Spectators, stats, notifications, security and load testing, production deploy | |
+| 8 | Launch prep | Spectators, stats, notifications, security and load testing, production deploy | In progress: spectators, game review, per-tournament time controls and the new look done (PR 16) |
 
 ## Launch test scenarios
 

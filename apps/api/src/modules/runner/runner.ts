@@ -228,7 +228,7 @@ export class TournamentRunner {
   private async createKnockoutGame(tx: Tx, t: T, round: Round, pairingId: string, gameNumber: number, white: string, black: string, kind: 'knockout' | 'armageddon') {
     const slot = kind === 'armageddon' ? 4 : gameNumber;
     const [session] = await tx.select().from(sessions).where(and(eq(sessions.roundId, round.id), eq(sessions.slot, slot)));
-    const tc = kind === 'armageddon' ? RULES.armageddon : t.settings.timeControl;
+    const tc = kind === 'armageddon' ? (t.settings.armageddon ?? RULES.armageddon) : t.settings.timeControl;
     // If an earlier game ran late, the next one starts as soon as possible instead.
     const start = new Date(Math.max(session.startsAt.getTime(), this.now()));
     await tx.insert(games).values({

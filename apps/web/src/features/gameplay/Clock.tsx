@@ -25,9 +25,9 @@ export function Clock({ view, side, skew, label }: { view: GameView; side: Color
     <div className={`flex items-center justify-between rounded-2xl px-4 py-2.5 transition-all duration-500 ease-(--ease-out-expo) ${
       running
         ? low
-          ? 'spotlight scale-[1.02] bg-linear-to-r from-rose-600 to-red-500 text-white'
-          : 'spotlight scale-[1.02] bg-linear-to-r from-violet-500 via-fuchsia-500 to-pink-500 text-white'
-        : 'border border-white/10 bg-white/[0.04] text-zinc-300 opacity-80'
+          ? 'bg-rose-700 text-ink'
+          : 'bg-ink text-paper'
+        : 'border border-line bg-ink/[0.03] text-ink-soft opacity-80'
     }`}>
       <span className="truncate font-medium">{label}</span>
       <span className="font-mono text-3xl font-semibold tabular-nums tracking-tight" aria-label={`${side} clock`}>{fmt(ms)}</span>
