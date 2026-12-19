@@ -21,7 +21,7 @@ describe.skipIf(!url)('database (integration)', () => {
       const [t] = await tx.insert(schema.tournaments).values({
         name: 'T', maxParticipants: 4, createdBy: u1.id,
         registrationClosesAt: new Date(), startsAt: new Date(Date.now() + 3600e3),
-        settings: { timeControl: { white: 900, black: 900, increment: 0 }, sessionMinutes: 30, bufferMinutes: 10, tiebreakReserveMinutes: 15 },
+        settings: { timeControl: { white: 900, black: 900, increment: 0 }, sessionMinutes: 30, bufferMinutes: 10, tiebreakReserveMinutes: 15, breakBeforeKnockoutMinutes: 10 },
       }).returning();
       const [r] = await tx.insert(schema.tournamentRounds).values({ tournamentId: t.id, type: 'league', roundNumber: 1 }).returning();
       const [p] = await tx.insert(schema.pairings).values({ roundId: r.id, boardNumber: 1, whitePlayerId: u1.id, blackPlayerId: u2.id }).returning();

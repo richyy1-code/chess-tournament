@@ -27,7 +27,7 @@ npm run dev              # api :3001, web :5173, workers
 
 Open http://localhost:5173. The header shows whether the API, database and Redis are reachable.
 
-Sign-in uses [Clerk](https://clerk.com). Put your app's keys in `.env` (`CLERK_SECRET_KEY`, `CLERK_PUBLISHABLE_KEY`, `VITE_CLERK_PUBLISHABLE_KEY`). Without them, the site runs with sign-in turned off. To make yourself an admin:
+Sign-in uses [Clerk](https://clerk.com). Put your app's keys in `.env` (`CLERK_SECRET_KEY`, `CLERK_PUBLISHABLE_KEY`, `VITE_CLERK_PUBLISHABLE_KEY`). Without them, the site runs with sign-in turned off. For local work without Clerk, set `DEV_AUTH=true` and `VITE_DEV_AUTH=true` to sign in by typing any name. To make yourself an admin:
 
 ```sh
 npm run admin:grant -w @ct/api -- --email you@example.com --reason "Founding admin"
@@ -36,6 +36,7 @@ npm run admin:grant -w @ct/api -- --email you@example.com --reason "Founding adm
 | Command | What it does |
 |---|---|
 | `npm test` | All unit tests. Database tests also run when `DATABASE_URL` is set. |
+| `npm run test:e2e` | Browser tests (Playwright) against the real API and web app, using dev sign-in |
 | `npm run typecheck` | Type-check every workspace |
 | `npm run build` | Build web, API and workers |
 | `npm run db:generate` | Create a migration after editing `packages/database/src/schema.ts` |

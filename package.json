@@ -16,9 +16,11 @@
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "vitest run",
     "db:generate": "npm run generate -w @ct/database",
-    "db:migrate": "npm run migrate -w @ct/database"
+    "db:migrate": "npm run migrate -w @ct/database",
+    "test:e2e": "playwright test"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@types/node": "^26.6.12",
     "concurrently": "^10.1.0",
     "typescript": "^7.1.2",

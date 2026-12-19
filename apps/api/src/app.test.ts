@@ -46,5 +46,7 @@ describe('loadEnv', () => {
     expect(env.PORT).toBe(3001);
     expect(() => loadEnv({ DATABASE_URL: 'postgres://u:p@localhost:5432/db', CLERK_SECRET_KEY: 'nope' })).toThrow(/CLERK_SECRET_KEY/);
     expect(loadEnv({ DATABASE_URL: 'postgres://u:p@localhost:5432/db', CLERK_SECRET_KEY: '', REDIS_URL: '' }).CLERK_SECRET_KEY).toBeUndefined();
+    expect(() => loadEnv({ DATABASE_URL: 'postgres://u:p@localhost:5432/db', DEV_AUTH: 'true', NODE_ENV: 'production' })).toThrow(/DEV_AUTH/);
+    expect(loadEnv({ DATABASE_URL: 'postgres://u:p@localhost:5432/db', DEV_AUTH: 'true' }).DEV_AUTH).toBe(true);
   });
 });

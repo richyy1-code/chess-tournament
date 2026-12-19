@@ -12,6 +12,7 @@ export const createTournamentSchema = z
     /** Admin override of the default league round count. */
     leagueRounds: z.int().min(1).max(12).optional(),
   })
+  .strict()
   .refine((t) => Date.parse(t.registrationClosesAt) < Date.parse(t.startsAt), {
     message: 'Registration must close before the tournament starts',
     path: ['registrationClosesAt'],
@@ -45,3 +46,18 @@ export const updateProfileSchema = z
   .strict();
 
 export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;
+
+/** Every consequential admin action carries a reason for the audit log. */
+export const adminActionSchema = z.object({ reason: z.string().trim().min(3).max(500) }).strict();
+
+export const updateTournamentSchema = z
+  .object({
+    name: z.string().trim().min(3).max(120).optional(),
+    description: z.string().trim().max(2000).nullable().optional(),
+    registrationClosesAt: z.iso.datetime().optional(),
+    startsAt: z.iso.datetime().optional(),
+    maxParticipants: z.int().min(4).max(1024).optional(),
+    leagueRounds: z.int().min(1).max(12).nullable().optional(),
+    reason: z.string().trim().min(3).max(500),
+  })
+  .strict();
