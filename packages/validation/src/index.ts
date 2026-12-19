@@ -54,8 +54,11 @@ export const updateProfileSchema = z
 
 export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;
 
-/** Every consequential admin action carries a reason for the audit log. */
-export const adminActionSchema = z.object({ reason: z.string().trim().min(3).max(500) }).strict();
+/** Tournament admin actions: the audit log records who did what and when; a note is optional. */
+export const adminActionSchema = z.object({ reason: z.string().trim().max(500).optional() }).strict();
+
+/** Fair-play decisions keep a required reason, because the player is shown it. */
+export const decisionSchema = z.object({ reason: z.string().trim().min(3).max(500) }).strict();
 
 export const updateTournamentSchema = z
   .object({
@@ -66,7 +69,7 @@ export const updateTournamentSchema = z
     maxParticipants: z.int().min(4).max(1024).optional(),
     leagueRounds: z.int().min(1).max(12).nullable().optional(),
     timeControl: timeControlSchema.optional(),
-    reason: z.string().trim().min(3).max(500),
+    reason: z.string().trim().max(500).optional(),
   })
   .strict();
 

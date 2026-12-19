@@ -15,6 +15,10 @@ type T = typeof tournaments.$inferSelect;
 type Round = typeof tournamentRounds.$inferSelect;
 
 const SYSTEM = 'Automatic (tournament runner)';
+/** A game created after its slot has begun starts this long from now, so players can get to the board. */
+export const LATE_START_LEAD_MS = 3 * 60_000;
+/** The pause between the last league game and the first knockout game (spec: 10-minute break). */
+export const KNOCKOUT_BREAK_MS = RULES.bufferMinutes * 60_000;
 
 /**
  * Drives every tournament through its lifecycle from the database alone,
@@ -88,6 +92,7 @@ export class TournamentRunner {
         console.error(`runner: tournament ${t.id} failed to advance`, e);
       }
     }
+    await this.abortCancelledGames();
     await this.startDueGames(now);
   }
 
@@ -122,6 +127,11 @@ export class TournamentRunner {
     for (const r of rounds) {
       if (r.completedAt) continue;
       if (!r.pairingsPublishedAt) {
+        if ((await this.players(this.db, t.id)).length < 2) {
+          // Disqualifications left nobody to pair: the tournament ends here.
+          await this.endEarly(t, now);
+          return;
+        }
         await this.publishLeagueRound(t, r);
         this.again = true;
         return;
@@ -147,6 +157,10 @@ export class TournamentRunner {
       const history = await this.leagueHistory(tx, t.id);
       const pairs = pairSwissRound(players, history, r.roundNumber);
       const [session] = await tx.select().from(sessions).where(eq(sessions.roundId, r.id));
+      // Rounds are published only once the previous round is over, so the
+      // league never overlaps itself. If that round ran past this session's
+      // start, the round starts a few minutes from now instead of at once.
+      const start = this.startTime(session.startsAt, LATE_START_LEAD_MS);
       for (const p of pairs) {
         const [row] = await tx.insert(pairings).values({
           roundId: r.id, boardNumber: p.board, whitePlayerId: p.white, blackPlayerId: p.black,
@@ -156,7 +170,7 @@ export class TournamentRunner {
           await tx.insert(games).values({
             pairingId: row.id, sessionId: session.id, gameNumber: 1, kind: 'league', timeControl: t.settings.timeControl,
             whitePlayerId: p.white, blackPlayerId: p.black, whiteMs: t.settings.timeControl.white * 1000, blackMs: t.settings.timeControl.black * 1000,
-            scheduledStart: session.startsAt,
+            scheduledStart: start,
           });
         }
       }
@@ -202,7 +216,12 @@ export class TournamentRunner {
       const [locked] = await tx.select().from(tournaments).where(eq(tournaments.id, t.id)).for('update');
       if (locked.status !== 'league') return;
       const table = await this.recomputeStandings(tx, t.id);
-      const q = qualifierCount(table.length);
+      if (table.length < 2) {
+        await this.finishTournament(tx, t, now, table[0]?.id ?? null, `${SYSTEM}: fewer than two players left after the league`);
+        return;
+      }
+      // Normally Q = 4, 8, ...; if disqualifications left 2 or 3 players, the top 2 play a final.
+      const q = table.length >= RULES.minParticipants ? qualifierCount(table.length) : 2;
       const qualifiers = table.slice(0, q).map((s) => s.id);
       await tx.update(standings).set({ qualified: true }).where(and(eq(standings.tournamentId, t.id), inArray(standings.playerId, qualifiers)));
       // Spec §10: release non-qualifiers' provisional knockout holds; confirm qualifiers'.
@@ -213,24 +232,27 @@ export class TournamentRunner {
       await tx.update(tournaments).set({ status: 'knockout', updatedAt: now }).where(eq(tournaments.id, t.id));
       await audit(tx, t.createdBy, 'tournament.knockout_start', `${SYSTEM}: league complete`, { tournamentId: t.id, qualifiers });
       const ko1 = (await this.rounds(t.id, tx)).find((r) => r.type === 'knockout' && r.roundNumber === 1)!;
-      await this.createMatchups(tx, t, ko1, firstRoundMatchups(qualifiers));
+      // The knockout never starts until every league game is over, and
+      // there is always the full break after the last one.
+      await this.createMatchups(tx, t, ko1, firstRoundMatchups(qualifiers), new Date(now.getTime() + KNOCKOUT_BREAK_MS));
     });
   }
 
-  private async createMatchups(tx: Tx, t: T, round: Round, list: { slot: number; playerA: string; playerB: string }[]) {
+  private async createMatchups(tx: Tx, t: T, round: Round, list: { slot: number; playerA: string; playerB: string }[], notBefore?: Date) {
     for (const m of list) {
       const [p] = await tx.insert(pairings).values({ roundId: round.id, boardNumber: m.slot, whitePlayerId: m.playerA, blackPlayerId: m.playerB }).returning();
-      await this.createKnockoutGame(tx, t, round, p.id, 1, m.playerA, m.playerB, 'knockout');
+      await this.createKnockoutGame(tx, t, round, p.id, 1, m.playerA, m.playerB, 'knockout', notBefore);
     }
     await tx.update(tournamentRounds).set({ pairingsPublishedAt: new Date(this.now()) }).where(eq(tournamentRounds.id, round.id));
   }
 
-  private async createKnockoutGame(tx: Tx, t: T, round: Round, pairingId: string, gameNumber: number, white: string, black: string, kind: 'knockout' | 'armageddon') {
+  private async createKnockoutGame(tx: Tx, t: T, round: Round, pairingId: string, gameNumber: number, white: string, black: string, kind: 'knockout' | 'armageddon', notBefore?: Date) {
     const slot = kind === 'armageddon' ? 4 : gameNumber;
     const [session] = await tx.select().from(sessions).where(and(eq(sessions.roundId, round.id), eq(sessions.slot, slot)));
     const tc = kind === 'armageddon' ? (t.settings.armageddon ?? RULES.armageddon) : t.settings.timeControl;
-    // If an earlier game ran late, the next one starts as soon as possible instead.
-    const start = new Date(Math.max(session.startsAt.getTime(), this.now()));
+    // If an earlier game ran late, the next one starts a few minutes from now instead.
+    let start = this.startTime(session.startsAt, LATE_START_LEAD_MS);
+    if (notBefore && notBefore > start) start = notBefore;
     await tx.insert(games).values({
       pairingId, sessionId: session.id, gameNumber, kind, timeControl: tc, whitePlayerId: white, blackPlayerId: black,
       whiteMs: tc.white * 1000, blackMs: tc.black * 1000, scheduledStart: start,
@@ -271,9 +293,7 @@ export class TournamentRunner {
       await tx.update(tournamentRounds).set({ completedAt: now }).where(eq(tournamentRounds.id, current.id));
       const winners = (await tx.select().from(pairings).where(eq(pairings.roundId, current.id)).orderBy(asc(pairings.boardNumber))).map((p) => p.winnerId!);
       if (winners.length === 1) {
-        await tx.update(tournaments).set({ status: 'completed', updatedAt: now }).where(eq(tournaments.id, t.id));
-        await tx.update(reservations).set({ status: 'released' }).where(and(eq(reservations.tournamentId, t.id), ne(reservations.status, 'released')));
-        await audit(tx, t.createdBy, 'tournament.complete', `${SYSTEM}: champion decided`, { tournamentId: t.id, champion: winners[0] });
+        await this.finishTournament(tx, t, now, winners[0], `${SYSTEM}: champion decided`);
         return;
       }
       // Losers no longer need their remaining knockout sessions.
@@ -294,11 +314,28 @@ export class TournamentRunner {
 
   // ---------- games ----------
 
-  /** Start every scheduled tournament game whose time has come. */
+  /**
+   * Start every scheduled game whose time has come, but only in a running
+   * tournament, and never while either player is still in another
+   * tournament game (if another event's game overran, this one waits).
+   */
   private async startDueGames(now: Date) {
-    const due = await this.db.select({ id: games.id }).from(games)
-      .where(and(eq(games.status, 'scheduled'), lte(games.scheduledStart, now), ne(games.kind, 'friendly')));
+    const due = await this.db.select({ id: games.id, white: games.whitePlayerId, black: games.blackPlayerId }).from(games)
+      .innerJoin(pairings, eq(pairings.id, games.pairingId))
+      .innerJoin(tournamentRounds, eq(tournamentRounds.id, pairings.roundId))
+      .innerJoin(tournaments, eq(tournaments.id, tournamentRounds.tournamentId))
+      .where(and(
+        eq(games.status, 'scheduled'), lte(games.scheduledStart, now), inArray(tournaments.status, ['league', 'knockout']),
+        ...(this.only ? [inArray(tournaments.id, [...this.only(), '00000000-0000-0000-0000-000000000000'])] : []),
+      ))
+      .orderBy(asc(games.scheduledStart));
+    if (!due.length) return;
+    const busy = new Set((await this.db.select({ white: games.whitePlayerId, black: games.blackPlayerId }).from(games)
+      .where(and(eq(games.status, 'in_progress'), ne(games.kind, 'friendly')))).flatMap((g) => [g.white, g.black]));
     for (const g of due) {
+      if (busy.has(g.white) || busy.has(g.black)) continue;
+      busy.add(g.white);
+      busy.add(g.black);
       try {
         await this.hub.start(g.id);
       } catch (e) {
@@ -307,7 +344,45 @@ export class TournamentRunner {
     }
   }
 
+  /** Live games of a cancelled tournament stop at once, with no result. */
+  private async abortCancelledGames() {
+    const live = await this.db.select({ id: games.id }).from(games)
+      .innerJoin(pairings, eq(pairings.id, games.pairingId))
+      .innerJoin(tournamentRounds, eq(tournamentRounds.id, pairings.roundId))
+      .innerJoin(tournaments, eq(tournaments.id, tournamentRounds.tournamentId))
+      .where(and(
+        eq(games.status, 'in_progress'), eq(tournaments.status, 'cancelled'),
+        ...(this.only ? [inArray(tournaments.id, [...this.only(), '00000000-0000-0000-0000-000000000000'])] : []),
+      ));
+    for (const g of live) await this.hub.abort(g.id).catch(() => undefined);
+  }
+
+  // ---------- endings ----------
+
+  private async endEarly(t: T, now: Date) {
+    await this.db.transaction(async (tx) => {
+      const [locked] = await tx.select().from(tournaments).where(eq(tournaments.id, t.id)).for('update');
+      if (locked.status !== 'league') return;
+      const table = await this.recomputeStandings(tx, t.id);
+      await tx.update(tournamentRounds).set({ completedAt: now })
+        .where(and(eq(tournamentRounds.tournamentId, t.id), sql`${tournamentRounds.completedAt} is null`));
+      await this.finishTournament(tx, t, now, table[0]?.id ?? null, `${SYSTEM}: fewer than two players left to pair`);
+    });
+  }
+
+  private async finishTournament(tx: Tx, t: T, now: Date, champion: string | null, reason: string) {
+    await tx.update(tournaments).set({ status: 'completed', updatedAt: now }).where(eq(tournaments.id, t.id));
+    await tx.update(reservations).set({ status: 'released' }).where(and(eq(reservations.tournamentId, t.id), ne(reservations.status, 'released')));
+    await audit(tx, t.createdBy, 'tournament.complete', reason, { tournamentId: t.id, champion });
+  }
+
   // ---------- helpers ----------
+
+  /** The slot's start, or `lead` from now if the slot has already begun. */
+  private startTime(slot: Date, lead: number) {
+    const now = this.now();
+    return slot.getTime() > now ? slot : new Date(now + lead);
+  }
 
   private rounds(tournamentId: string, tx: Tx | Db = this.db) {
     return tx.select().from(tournamentRounds).where(eq(tournamentRounds.tournamentId, tournamentId)).orderBy(asc(tournamentRounds.type), asc(tournamentRounds.roundNumber));
@@ -327,10 +402,11 @@ export class TournamentRunner {
   }
 
   private async players(tx: Tx | Db, tournamentId: string) {
-    return tx.select({ id: users.id, rating: schema.playerProfiles.rating })
+    const rows = await tx.select({ id: users.id })
       .from(registrations)
       .innerJoin(users, eq(users.id, registrations.playerId))
-      .innerJoin(schema.playerProfiles, eq(schema.playerProfiles.userId, users.id))
-      .where(and(eq(registrations.tournamentId, tournamentId), eq(registrations.status, 'registered')));
+      .where(and(eq(registrations.tournamentId, tournamentId), eq(registrations.status, 'registered')))
+      .orderBy(asc(registrations.registeredAt), asc(users.id));
+    return rows.map((r, i) => ({ id: r.id, seed: i + 1 }));
   }
 }

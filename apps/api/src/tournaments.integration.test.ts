@@ -152,7 +152,7 @@ describe.skipIf(!url)('tournament management (integration)', () => {
     const id = await newTournament(base + 120 * HOUR);
     await as('admin').post(`/api/admin/tournaments/${id}/open`, reason);
     await as('z1').post(`/api/tournaments/${id}/registration`);
-    expect((await as('admin').post(`/api/admin/tournaments/${id}/cancel`, { reason: 'x' })).status).toBe(400);
+    expect((await as('admin').post(`/api/admin/tournaments/${id}/cancel`, { reason: 'x'.repeat(501) })).status).toBe(400);
     expect((await as('admin').post(`/api/admin/tournaments/${id}/cancel`, reason)).body.status).toBe('cancelled');
     const held = await db.select().from(schema.reservations).where(eq(schema.reservations.tournamentId, id));
     expect(held.every((r) => r.status === 'released')).toBe(true);
@@ -199,5 +199,30 @@ describe.skipIf(!url)('tournament management (integration)', () => {
       name: `Bad ${run}`, maxParticipants: 8, registrationClosesAt: iso(base + 500 * HOUR), startsAt: iso(base + 501 * HOUR), timeControl: { minutes: 0, increment: 0 },
     });
     expect(bad.status).toBe(400);
+  });
+  it('lets admins delete a tournament, but not a running one', async () => {
+    const id = await newTournament(base + 600 * HOUR, 4, 'Doomed');
+    await as('admin').post(`/api/admin/tournaments/${id}/open`, reason);
+    await as('p1').post(`/api/tournaments/${id}/register`);
+    expect((await as('p1').del(`/api/admin/tournaments/${id}`)).status).toBe(403);
+    expect((await request(app!).delete(`/api/admin/tournaments/${id}`).set('x-test-auth', who('admin')).send({ unexpected: true })).status).toBe(400);
+    const res = await request(app!).delete(`/api/admin/tournaments/${id}`).set('x-test-auth', who('admin')).send({});
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect((await as('admin').get(`/api/tournaments/${id}`)).status).toBe(404);
+    const logs = await db.select().from(schema.auditLogs).where(eq(schema.auditLogs.action, 'tournament.delete'));
+    expect(logs.some((l) => (l.details as { tournamentId: string }).tournamentId === id)).toBe(true);
+
+    const running = await newTournament(base + 700 * HOUR, 4, 'Running');
+    await db.update(schema.tournaments).set({ status: 'league' }).where(eq(schema.tournaments.id, running));
+    expect((await request(app!).delete(`/api/admin/tournaments/${running}`).set('x-test-auth', who('admin')).send(reason)).status).toBe(409);
+  });
+  it('serves public player stats', async () => {
+    const me = await as('p1').get('/api/me');
+    const res = await request(app!).get(`/api/players/${me.body.username}`);
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ username: me.body.username, games: 0, total: { wins: 0, draws: 0, losses: 0 } });
+    expect(res.body.email).toBeUndefined();
+    expect(Array.isArray(res.body.tournaments)).toBe(true);
+    expect((await request(app!).get('/api/players/nobody_here_xyz')).status).toBe(404);
   });
 });

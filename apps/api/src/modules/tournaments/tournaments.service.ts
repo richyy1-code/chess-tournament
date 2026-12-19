@@ -91,7 +91,7 @@ export interface TournamentPatch {
   maxParticipants?: number;
   leagueRounds?: number | null;
   timeControl?: { minutes: number; increment: number };
-  reason: string;
+  reason?: string;
 }
 
 /**
@@ -117,7 +117,7 @@ export async function updateTournament(db: Db, adminId: string, id: string, patc
     const starts = next.startsAt ?? t.startsAt;
     if (closes >= starts) throw new DomainError(400, 'invalid', 'Registration must close before the tournament starts');
     const [updated] = await tx.update(tournaments).set({ ...next, updatedAt: new Date() }).where(eq(tournaments.id, id)).returning();
-    await audit(tx, adminId, 'tournament.update', reason, { tournamentId: id, changes: { ...fields, timeControl } });
+    await audit(tx, adminId, 'tournament.update', reason ?? '', { tournamentId: id, changes: { ...fields, timeControl } });
     return updated;
   });
 }
@@ -196,9 +196,48 @@ export async function cancelTournament(db: Db, adminId: string, id: string, reas
     const t = await lockTournament(tx, id);
     requireStatus(t, 'draft', 'registration_open', 'registration_closed', 'league', 'knockout', 'suspended');
     await tx.update(reservations).set({ status: 'released' }).where(eq(reservations.tournamentId, id));
+    // Games not yet started are called off; live ones are stopped by the runner on its next tick.
+    const scheduled = tx.select({ id: games.id }).from(games)
+      .innerJoin(pairings, eq(pairings.id, games.pairingId))
+      .innerJoin(tournamentRounds, eq(tournamentRounds.id, pairings.roundId))
+      .where(and(eq(tournamentRounds.tournamentId, id), eq(games.status, 'scheduled')));
+    await tx.update(games).set({ status: 'aborted', termination: 'admin_decision', endedAt: new Date() }).where(inArray(games.id, scheduled));
     const [updated] = await tx.update(tournaments).set({ status: 'cancelled', updatedAt: new Date() }).where(eq(tournaments.id, id)).returning();
     await audit(tx, adminId, 'tournament.cancel', reason, { tournamentId: id, previousStatus: t.status });
     return updated;
+  });
+}
+
+/**
+ * Delete a tournament and everything in it (rounds, sessions, games,
+ * registrations, fair-play reports). A running tournament must be
+ * cancelled first, and no game may still be in play. The audit log keeps
+ * a record of what was deleted.
+ */
+export async function deleteTournament(db: Db, adminId: string, id: string, reason: string) {
+  return db.transaction(async (tx) => {
+    const t = await lockTournament(tx, id);
+    if (['league', 'knockout', 'suspended'].includes(t.status)) {
+      throw new DomainError(409, 'still_running', 'Cancel the tournament before deleting it');
+    }
+    const gs = await tx.select({ id: games.id, status: games.status }).from(games)
+      .innerJoin(pairings, eq(pairings.id, games.pairingId))
+      .innerJoin(tournamentRounds, eq(tournamentRounds.id, pairings.roundId))
+      .where(eq(tournamentRounds.tournamentId, id));
+    if (gs.some((g) => g.status === 'in_progress')) throw new DomainError(409, 'game_in_progress', 'A game in this tournament is still being played');
+    const ids = gs.map((g) => g.id);
+    if (ids.length) {
+      const reports = await tx.select({ id: schema.fairPlayReports.id }).from(schema.fairPlayReports).where(inArray(schema.fairPlayReports.gameId, ids));
+      if (reports.length) {
+        await tx.delete(schema.appeals).where(inArray(schema.appeals.reportId, reports.map((r) => r.id)));
+        await tx.delete(schema.fairPlayReports).where(inArray(schema.fairPlayReports.id, reports.map((r) => r.id)));
+      }
+      await tx.delete(games).where(inArray(games.id, ids));
+    }
+    const [{ n }] = await tx.select({ n: sql<number>`count(*)::int` }).from(registrations).where(eq(registrations.tournamentId, id));
+    await tx.delete(tournaments).where(eq(tournaments.id, id));
+    await audit(tx, adminId, 'tournament.delete', reason, { tournamentId: id, name: t.name, status: t.status, registrations: n, games: ids.length });
+    return { id, deleted: true };
   });
 }
 

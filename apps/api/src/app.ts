@@ -1,3 +1,4 @@
+import { apiLimits, type LimitOptions } from './lib/limits.ts';
 import { adminFairPlayRouter, myFairPlayRouter } from './modules/fairplay/fairplay.routes.ts';
 import express from 'express';
 import cors from 'cors';
@@ -7,12 +8,17 @@ import { healthRouter, type HealthDeps } from './modules/health/health.routes.ts
 import { meRouter } from './modules/users/users.routes.ts';
 import { adminRouter } from './modules/admin/admin.routes.ts';
 import { ensureUser } from './modules/users/users.service.ts';
+import { playerStats } from './modules/players/players.service.ts';
+import { listNotifications, markRead } from './modules/notifications/notifier.ts';
+import { z } from 'zod';
+import { DomainError } from './lib/errors.ts';
 import { optionalUser, requireAdmin, requireUser, type AuthAdapter } from './middleware/auth.ts';
 import { adminTournamentsRouter, playerTournamentsRouter, publicTournamentsRouter } from './modules/tournaments/tournaments.routes.ts';
 import { errorHandler, notFound } from './middleware/errors.ts';
-import { adminGamesRouter, gamesRouter, liveGamesRoute, myGamesRoute } from './modules/games/games.routes.ts';
+import { adminGamesRouter, devGamesRouter, gamesRouter, liveGamesRoute, myGamesRoute } from './modules/games/games.routes.ts';
 import type { GameHub } from './modules/games/hub.ts';
 import type { GameReviewer } from './modules/review/reviewer.ts';
+import type { GameChat } from './modules/chat/chat.service.ts';
 import { reviewRouter } from './modules/review/review.routes.ts';
 
 export interface AppDeps extends HealthDeps {
@@ -23,10 +29,15 @@ export interface AppDeps extends HealthDeps {
   hub?: GameHub;
   /** Engine reviews of finished games (optional in tests). */
   reviewer?: GameReviewer;
+  chat?: GameChat;
   /** Emails promoted to admin on sign-in (ADMIN_EMAILS). */
   admins?: string[];
   /** Called after an admin decision changes a tournament (e.g. a disqualification) so the runner reacts at once. */
   onTournamentChange?: () => void;
+  /** Development only (with DEV_AUTH): lets browser tests start a friendly game. */
+  devTools?: boolean;
+  /** Per-IP request limits (server.ts turns them on; tests that need them pass their own). */
+  limits?: LimitOptions;
 }
 
 /** Build the Express app. Kept free of global state so tests can inject fakes. */
@@ -37,9 +48,11 @@ export function createApp(deps: AppDeps) {
   app.set('trust proxy', 1);
   app.use(helmet());
   app.use(cors({ origin: deps.corsOrigins, credentials: true }));
-  app.use(express.json({ limit: '100kb' }));
+  app.use(express.json({ limit: '32kb' }));
 
+  // Health stays unlimited for the uptime pinger; everything else is rate limited.
   app.use('/api/health', healthRouter(deps));
+  if (deps.limits) app.use('/api', ...apiLimits(deps.limits));
 
   app.use(deps.auth.middleware);
   const resolve = resolveUser;
@@ -47,13 +60,30 @@ export function createApp(deps: AppDeps) {
   const maybeUser = optionalUser(deps.auth, resolve);
   app.use('/api/me/games', signedIn, myGamesRoute(deps.db));
   app.use('/api/me/fair-play', signedIn, myFairPlayRouter(deps.db));
+  app.get('/api/me/notifications', signedIn, async (req, res) => {
+    res.json(await listNotifications(deps.db, req.user!.id));
+  });
+  app.post('/api/me/notifications/read', signedIn, async (req, res, next) => {
+    const ids = z.object({ ids: z.array(z.uuid()).max(100).optional() }).safeParse(req.body ?? {});
+    if (!ids.success) return next(new DomainError(400, 'invalid', 'Invalid request'));
+    await markRead(deps.db, req.user!.id, ids.data.ids);
+    res.status(204).end();
+  });
   app.use('/api/me', signedIn, meRouter(deps.db));
+  app.get('/api/players/:username', async (req, res, next) => {
+    try {
+      res.json(await playerStats(deps.db, String(req.params.username).slice(0, 40)));
+    } catch (e) {
+      next(e);
+    }
+  });
   if (deps.hub) {
-    app.use('/api/games', maybeUser, liveGamesRoute(deps.db), ...(deps.reviewer ? [reviewRouter(deps.reviewer)] : []), gamesRouter(deps.hub));
-    app.use('/api/admin/games', signedIn, requireAdmin, adminGamesRouter(deps.db, deps.hub));
+    app.use('/api/games', maybeUser, liveGamesRoute(deps.db), ...(deps.reviewer ? [reviewRouter(deps.reviewer)] : []), gamesRouter(deps.hub, deps.chat));
+    app.use('/api/admin/games', signedIn, requireAdmin, adminGamesRouter(deps.db, deps.onTournamentChange));
+    if (deps.devTools) app.use('/api/dev/games', signedIn, devGamesRouter(deps.db, deps.hub));
   }
   app.use('/api/tournaments', playerTournamentsRouter(deps.db, signedIn), publicTournamentsRouter(deps.db, maybeUser));
-  app.use('/api/admin/tournaments', signedIn, requireAdmin, adminTournamentsRouter(deps.db));
+  app.use('/api/admin/tournaments', signedIn, requireAdmin, adminTournamentsRouter(deps.db, deps.onTournamentChange));
   app.use('/api/admin/fair-play', signedIn, requireAdmin, adminFairPlayRouter(deps.db, deps.hub, deps.onTournamentChange));
   app.use('/api/admin', signedIn, requireAdmin, adminRouter());
 

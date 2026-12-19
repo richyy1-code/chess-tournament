@@ -1,6 +1,6 @@
 import { RULES, formatTimeControl } from '@ct/shared-types';
 import { useCallback, useEffect, useState } from 'react';
-import { useParams } from 'react-router';
+import { Link, useParams } from 'react-router';
 import { SignInButton } from '@clerk/react';
 import { CalendarClock, ChevronDown, Hourglass, Plus, Check, Timer, Users } from 'lucide-react';
 import { ApiError, api } from '../../lib/api.ts';
@@ -161,7 +161,7 @@ export function TournamentPage() {
             {t.players.map((p, i) => (
               <li key={p.id} style={{ '--i': i } as React.CSSProperties} className="flex items-center gap-3 rounded-lg px-2 py-1.5 text-sm hover:bg-ink/[0.03]">
                 <span className="grid size-7 place-items-center rounded-full bg-accent/15 text-accent text-xs font-semibold uppercase">{p.username[0]}</span>
-                {p.username}
+                <Link className="hover:underline" to={`/players/${p.username}`}>{p.username}</Link>
               </li>
             ))}
           </ol>

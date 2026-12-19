@@ -11,7 +11,7 @@ Each milestone ships a working deliverable and passes its tests before the next 
 | 5 | League and knockout engine | Swiss pairings, standings, qualification, brackets, three-game matchups, Armageddon | Done (engine PR 4, wiring PR 8) |
 | 6 | Scheduling | Fixed sessions, multiple tournaments, availability, conflicts, auto progression | Done (PR 8); availability preferences are stored but not used for pairing yet |
 | 7 | Fair play | Stockfish analysis, reports, admin review, appeals | Done (PR 15) |
-| 8 | Launch prep | Spectators, stats, notifications, security and load testing, production deploy | In progress: spectators, game review, per-tournament time controls and the new look done (PR 16) |
+| 8 | Launch prep | Spectators, stats, notifications, security and load testing, production deploy | Done except the paid production plan: spectators, review, time controls, new look (PR 16); chat, stats, notifications, ratings removed, deletion, timing safeguards, rate limits and load test (PR 17) |
 
 ## Launch test scenarios
 
@@ -32,7 +32,7 @@ Each milestone ships a working deliverable and passes its tests before the next 
 | A duplicate move is submitted | Duplicate rejected |
 | A clock reaches zero | Official result is processed |
 
-We'll also simulate at least 100 concurrent players before launch, and run the scheduler against synthetic datasets with thousands of registrations.
+Load test (`scripts/load-test.ts`, run against a local API with dev sign-in): 150 games at once, 300 sockets, every player moving as fast as the server answers. 8,935 moves in 17 s (about 530 moves a second), move round trip p50 194 ms, p95 452 ms, p99 614 ms, no errors. Real 15+0 games make about one move every 3 seconds per game, so 150 games need roughly 50 moves a second. This ran on a 4-core container; Render's free plan has a fraction of a CPU, so expect it to handle far less, and move to a paid plan before a large event.
 
 ## First release definition
 

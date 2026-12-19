@@ -79,7 +79,7 @@ export function Standings({ t }: { t: TournamentDetail }) {
             {t.standings.map((s) => (
               <tr key={s.playerId} className={ko && s.qualified ? 'bg-emerald-50' : ''}>
                 <td className="px-3 py-2">{s.rank ?? '–'}</td>
-                <td className="px-3 py-2">{s.username}{s.hadBye && <span className="ml-1 text-xs text-muted">(bye)</span>}</td>
+                <td className="px-3 py-2"><Link className="hover:underline" to={`/players/${s.username}`}>{s.username}</Link>{s.hadBye && <span className="ml-1 text-xs text-muted">(bye)</span>}</td>
                 <td className="px-3 py-2 text-right font-semibold">{s.points}</td>
                 <td className="px-3 py-2 text-right">{s.gamesPlayed}</td>
                 <td className="px-3 py-2 text-right">{s.tiebreaks.buchholz ?? 0}</td>

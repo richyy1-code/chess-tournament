@@ -50,7 +50,7 @@ export function pairSwissRound(players: Player[], games: LeagueGame[], round: nu
 }
 
 function pairingOrder(a: PlayerRecord, b: PlayerRecord): number {
-  return b.points - a.points || b.rating - a.rating || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  return b.points - a.points || a.seed - b.seed || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 }
 
 /** Highest-scoring boards first. */

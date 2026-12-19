@@ -15,7 +15,6 @@ export interface Me {
   email: string;
   username: string;
   role: Role;
-  rating: number;
   bio: string | null;
   avatarUrl: string | null;
   timeZone: string;

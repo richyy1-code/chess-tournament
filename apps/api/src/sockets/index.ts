@@ -4,6 +4,11 @@ import { z } from 'zod';
 import type { ClientToServerEvents, ServerToClientEvents, Ack } from '@ct/shared-types';
 import type { AuthAdapter, ResolveUser, CurrentUser } from '../middleware/auth.ts';
 import { GameError, GameHub } from '../modules/games/hub.ts';
+import { GameChat } from '../modules/chat/chat.service.ts';
+import { handshakeIp, socketBudget } from '../lib/limits.ts';
+
+/** Abuse caps for sockets. Real use: one or two tabs, a few games each. */
+export const SOCKET_LIMITS = { perIp: 40, gamesPerSocket: 20, maxMessageBytes: 16 * 1024 };
 
 export type IO = Server<ClientToServerEvents, ServerToClientEvents, Record<string, never>, { user?: CurrentUser; games: Set<string> }>;
 type Sock = Socket<ClientToServerEvents, ServerToClientEvents, Record<string, never>, { user?: CurrentUser; games: Set<string> }>;
@@ -23,10 +28,31 @@ function fail(ack: unknown, e: unknown) {
 
 export function createSocketServer(
   http: HttpServer,
-  deps: { corsOrigins: string[]; auth: AuthAdapter; resolve: ResolveUser; hub: GameHub },
+  deps: { corsOrigins: string[]; auth: AuthAdapter; resolve: ResolveUser; hub: GameHub; chat?: GameChat; limits?: Partial<typeof SOCKET_LIMITS> },
 ): IO {
-  const io: IO = new Server(http, { cors: { origin: deps.corsOrigins, credentials: true } });
+  const limits = { ...SOCKET_LIMITS, ...deps.limits };
+  const io: IO = new Server(http, {
+    cors: { origin: deps.corsOrigins, credentials: true },
+    maxHttpBufferSize: limits.maxMessageBytes,
+    // Browsers always send Origin; only our site may open a socket from a page.
+    allowRequest: (req, cb) => cb(null, !req.headers.origin || deps.corsOrigins.includes(req.headers.origin)),
+  });
   const hub = deps.hub;
+  const perIp = new Map<string, number>();
+
+  // Too many open connections from one address are refused.
+  io.use((socket, next) => {
+    const ip = handshakeIp(socket.handshake.headers, socket.handshake.address);
+    const n = perIp.get(ip) ?? 0;
+    if (n >= limits.perIp) return next(new Error('too_many_connections'));
+    perIp.set(ip, n + 1);
+    socket.once('disconnect', () => {
+      const left = (perIp.get(ip) ?? 1) - 1;
+      if (left <= 0) perIp.delete(ip);
+      else perIp.set(ip, left);
+    });
+    next();
+  });
 
   // Sign-in is optional for the connection itself; game actions need it.
   io.use(async (socket, next) => {
@@ -44,7 +70,21 @@ export function createSocketServer(
   });
 
   io.on('connection', (socket: Sock) => {
+    // Each socket gets an event budget; floods are refused, then dropped.
+    const budget = socketBudget();
+    socket.use((packet, next) => {
+      const ok = budget.take();
+      if (ok === true) return next();
+      if (ok === 'kick') {
+        socket.disconnect(true);
+        return;
+      }
+      const ack = packet.at(-1);
+      if (typeof ack === 'function') ack({ ok: false, error: 'rate_limited', message: 'Slow down' });
+    });
     socket.emit('server:hello', { time: new Date().toISOString() });
+    // Personal room for notifications.
+    if (socket.data.user) void socket.join(`user:${socket.data.user.id}`);
     socket.on('client:ping', (ack) => {
       if (typeof ack === 'function') ack({ time: new Date().toISOString() });
     });
@@ -57,9 +97,10 @@ export function createSocketServer(
         const uid = user?.id ?? null;
         const admin = user?.role === 'admin';
         if (socket.data.games.has(id)) return ack({ ok: true, ...(await hub.snapshot(id, uid, admin)) });
+        if (socket.data.games.size >= limits.gamesPerSocket) throw new GameError('too_many_games', 'Too many games open on this connection');
         const res = await hub.join(id, uid, admin);
         socket.data.games.add(id);
-        await socket.join(room(id));
+        await socket.join([room(id), `${room(id)}:${res.color ? 'players' : 'spectators'}`]);
         ack({ ok: true, ...res });
       } catch (e) {
         fail(ack, e instanceof z.ZodError ? new GameError('invalid', 'Invalid request') : e);
@@ -71,6 +112,8 @@ export function createSocketServer(
       if (typeof id !== 'string' || !socket.data.games.has(id)) return;
       socket.data.games.delete(id);
       await socket.leave(room(id));
+      await socket.leave(`${room(id)}:players`);
+      await socket.leave(`${room(id)}:spectators`);
       await hub.leave(id, socket.data.user?.id ?? null);
     });
 
@@ -123,6 +166,27 @@ export function createSocketServer(
         ack({ ok: true });
       } catch (e) {
         fail(ack, e instanceof z.ZodError ? new GameError('invalid', 'Invalid request') : e);
+      }
+    });
+
+    socket.on('game:chat', async (data, ack) => {
+      try {
+        const user = socket.data.user;
+        if (!user) throw new GameError('unauthenticated', 'Sign in to chat');
+        if (!deps.chat) throw new GameError('unavailable', 'Chat is off');
+        const id = gameId.parse(data?.gameId);
+        const text = z.string().max(2000).parse(data?.text);
+        if (!socket.data.games.has(id)) throw new GameError('not_joined', 'Join the game first');
+        const admin = user.role === 'admin';
+        const { view, color } = await hub.snapshot(id, user.id, admin);
+        const role = GameChat.roleFor(color, admin);
+        const message = await deps.chat.post(id, user, role, text);
+        // During play, spectators talk among themselves; players see it afterwards.
+        const target = GameChat.hiddenFromPlayers(role) && view.status === 'in_progress' ? `${room(id)}:spectators` : room(id);
+        io.to(target).emit('game:chat', message);
+        ack({ ok: true, message });
+      } catch (e) {
+        fail(ack, e instanceof z.ZodError ? new GameError('invalid', 'Invalid message') : e);
       }
     });
 

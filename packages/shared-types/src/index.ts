@@ -148,7 +148,25 @@ export type Ack<T = object> = (res: ({ ok: true } & T) | { ok: false; error: str
 export interface ServerToClientEvents {
   'server:hello': (data: { time: string }) => void;
   'game:state': (view: GameView) => void;
+  'game:chat': (msg: ChatMessage) => void;
+  /** A new notification for the signed-in user. */
+  notify: (n: AppNotification) => void;
 }
+
+/** Who wrote a chat message, relative to the game. */
+export type ChatRole = 'white' | 'black' | 'spectator' | 'admin';
+
+export interface ChatMessage {
+  id: string;
+  gameId: string;
+  userId: string;
+  username: string;
+  role: ChatRole;
+  text: string;
+  at: string;
+}
+
+export const CHAT_MAX_LENGTH = 300;
 
 /** Socket.IO event map, client → server. */
 export interface ClientToServerEvents {
@@ -161,6 +179,8 @@ export interface ClientToServerEvents {
   /** Offer a draw. If the opponent already offered one, this accepts it. */
   'game:draw:offer': (data: { gameId: string }, ack: Ack) => void;
   'game:draw:respond': (data: { gameId: string; accept: boolean }, ack: Ack) => void;
+  /** Post a chat message in a game you've joined. Signed in only. */
+  'game:chat': (data: { gameId: string; text: string }, ack: Ack<{ message: ChatMessage }>) => void;
 }
 
 // ---------- game review ----------
@@ -200,4 +220,61 @@ export interface GameReview {
   sides: Record<Color, SideReview> | null;
   /** The signed-in user's notes, by ply (0 = the whole game). */
   notes: Record<number, string>;
+}
+
+// ---------- player stats ----------
+
+export interface WDL {
+  wins: number;
+  draws: number;
+  losses: number;
+}
+
+/** GET /api/players/:username */
+export interface PlayerStats {
+  username: string;
+  bio: string | null;
+  joinedAt: string;
+  games: number;
+  /** Points scored as a share of games, 0–100. */
+  score: number;
+  total: WDL;
+  asWhite: WDL;
+  asBlack: WDL;
+  winStreak: number;
+  tournaments: {
+    id: string;
+    name: string;
+    status: TournamentStatus;
+    startsAt: string;
+    disqualified: boolean;
+    leagueRank: number | null;
+    points: number | null;
+    qualified: boolean;
+    champion: boolean;
+  }[];
+  recent: {
+    id: string;
+    kind: GameKind;
+    result: GameResult;
+    termination: GameTermination | null;
+    endedAt: string | null;
+    color: Color;
+    opponent: string;
+    tournamentId: string | null;
+    tournamentName: string | null;
+  }[];
+}
+
+// ---------- notifications ----------
+
+export interface AppNotification {
+  id: string;
+  message: string;
+  /** Path in the web app. */
+  link: string | null;
+  /** When the thing happens (a game's start), to show in the reader's zone. */
+  at: string | null;
+  read: boolean;
+  createdAt: string;
 }

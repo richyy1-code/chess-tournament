@@ -43,7 +43,6 @@ export const users = pgTable('users', {
 
 export const playerProfiles = pgTable('player_profiles', {
   userId: uuid('user_id').primaryKey().references(() => users.id, { onDelete: 'cascade' }),
-  rating: integer('rating').notNull().default(1500),
   bio: text('bio'),
   avatarUrl: text('avatar_url'),
   /** IANA zone for display only; official times are UTC. */
@@ -207,6 +206,16 @@ export const gameAnalyses = pgTable('game_analyses', {
   createdAt: createdAt(),
 });
 
+/** Game chat. Spectators' messages are hidden from the players until the game ends. */
+export const gameMessages = pgTable('game_messages', {
+  id: id(),
+  gameId: uuid('game_id').notNull().references(() => games.id, { onDelete: 'cascade' }),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  role: text('role').$type<'white' | 'black' | 'spectator' | 'admin'>().notNull(),
+  text: text('text').notNull(),
+  createdAt: createdAt(),
+}, (t) => [index('game_messages_game_idx').on(t.gameId, t.createdAt)]);
+
 /** Engine review of a finished game, made on request. One per game. */
 export const gameReviews = pgTable('game_reviews', {
   gameId: uuid('game_id').primaryKey().references(() => games.id, { onDelete: 'cascade' }),
@@ -259,9 +268,15 @@ export const notifications = pgTable('notifications', {
   id: id(),
   userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
   message: text('message').notNull(),
+  /** Dedupe key per user, e.g. game:<id>:soon, so a notice is sent once. */
+  key: text('key'),
+  /** Path in the web app to open. */
+  link: text('link'),
+  /** When the thing happens (e.g. a game's start), for the client to show in the user's zone. */
+  at: ts('at'),
   readAt: ts('read_at'),
   createdAt: createdAt(),
-}, (t) => [index('notifications_user_idx').on(t.userId)]);
+}, (t) => [index('notifications_user_idx').on(t.userId, t.createdAt), unique('notifications_user_key').on(t.userId, t.key)]);
 
 /** Every consequential admin action: who, when, what and why. */
 export const auditLogs = pgTable('audit_logs', {

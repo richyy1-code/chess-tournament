@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import type { Db } from '@ct/database';
-import { adminActionSchema, appealDecisionSchema, appealSchema } from '@ct/validation';
+import { decisionSchema, appealDecisionSchema, appealSchema } from '@ct/validation';
 import { DomainError } from '../../lib/errors.ts';
 import type { GameHub } from '../games/hub.ts';
 import * as svc from './fairplay.service.ts';
@@ -23,11 +23,11 @@ export function adminFairPlayRouter(db: Db, hub?: GameHub, onChange?: () => void
   r.get('/reports', async (_req, res) => res.json(await svc.listReports(db)));
   r.get('/reports/:id', async (req, res) => res.json(await svc.getReport(db, uuid(req.params.id))));
   r.post('/reports/:id/dismiss', async (req, res) => {
-    const { reason } = parse(adminActionSchema, req.body);
+    const { reason } = parse(decisionSchema, req.body);
     res.json(await svc.dismissReport(db, req.user!.id, uuid(req.params.id), reason));
   });
   r.post('/reports/:id/uphold', async (req, res) => {
-    const { reason } = parse(adminActionSchema, req.body);
+    const { reason } = parse(decisionSchema, req.body);
     res.json(await svc.upholdReport(db, hub, req.user!.id, uuid(req.params.id), reason, onChange));
   });
   r.get('/appeals', async (_req, res) => res.json(await svc.listAppeals(db)));

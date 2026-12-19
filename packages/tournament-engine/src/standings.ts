@@ -3,7 +3,7 @@ import type { LeagueGame, Player, PlayerId } from './types.ts';
 
 export interface PlayerRecord {
   id: PlayerId;
-  rating: number;
+  seed: number;
   points: number;
   wins: number;
   gamesPlayed: number;
@@ -28,13 +28,21 @@ export function buildRecords(players: Player[], games: LeagueGame[]): Map<Player
   const recs = new Map<PlayerId, PlayerRecord>();
   for (const p of players) {
     recs.set(p.id, {
-      id: p.id, rating: p.rating, points: 0, wins: 0, gamesPlayed: 0, opponents: [],
+      id: p.id, seed: p.seed, points: 0, wins: 0, gamesPlayed: 0, opponents: [],
       colors: '', hadBye: false, buchholz: 0, sonnebornBerger: 0,
     });
   }
+  // A player who left (withdrew or was disqualified) still appears in past
+  // games: their results stand for their opponents, and their score counts
+  // toward opponents' tiebreaks, but they're left out of the table and pairings.
+  const gone = new Set<PlayerId>();
   const get = (id: PlayerId) => {
-    const r = recs.get(id);
-    if (!r) throw new Error(`Unknown player ${id}`);
+    let r = recs.get(id);
+    if (!r) {
+      r = { id, seed: Number.MAX_SAFE_INTEGER, points: 0, wins: 0, gamesPlayed: 0, opponents: [], colors: '', hadBye: false, buchholz: 0, sonnebornBerger: 0 };
+      recs.set(id, r);
+      gone.add(id);
+    }
     return r;
   };
   const ordered = [...games].sort((a, b) => a.round - b.round);
@@ -72,12 +80,13 @@ export function buildRecords(players: Player[], games: LeagueGame[]): Map<Player
     w.sonnebornBerger += pts.white * b.points;
     b.sonnebornBerger += pts.black * w.points;
   }
+  for (const id of gone) recs.delete(id);
   return recs;
 }
 
 /**
  * League tiebreak order (spec §3D leaves the rules to us):
- * points, Buchholz, Sonneborn-Berger, wins, rating, then id for a stable order.
+ * points, Buchholz, Sonneborn-Berger, wins, registration order, then id for a stable order.
  */
 export function compareRecords(a: PlayerRecord, b: PlayerRecord): number {
   return (
@@ -85,7 +94,7 @@ export function compareRecords(a: PlayerRecord, b: PlayerRecord): number {
     b.buchholz - a.buchholz ||
     b.sonnebornBerger - a.sonnebornBerger ||
     b.wins - a.wins ||
-    b.rating - a.rating ||
+    a.seed - b.seed ||
     (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
   );
 }

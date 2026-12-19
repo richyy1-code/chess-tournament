@@ -6,7 +6,7 @@ import type { LeagueGame, Player } from './types.ts';
 import type { GameResult } from '@ct/shared-types';
 
 const mkPlayers = (n: number): Player[] =>
-  Array.from({ length: n }, (_, i) => ({ id: `p${String(i + 1).padStart(3, '0')}`, rating: 2000 - i * 10 }));
+  Array.from({ length: n }, (_, i) => ({ id: `p${String(i + 1).padStart(3, '0')}`, seed: i + 1 }));
 
 /** Small seeded PRNG so simulations are repeatable. */
 function rng(seed: number) {
@@ -137,5 +137,23 @@ describe('standings and qualification', () => {
     const q = selectQualifiers(players, games);
     expect(q).toHaveLength(8);
     expect(q).toEqual(computeStandings(players, games).slice(0, 8).map((s) => s.id));
+  });
+});
+
+describe('players who leave mid-league', () => {
+  it('keep their past results for opponents but drop out of the table and pairings', () => {
+    const players = mkPlayers(4);
+    const games: LeagueGame[] = [
+      { round: 1, white: 'p001', black: 'p002', result: '1-0' },
+      { round: 1, white: 'p003', black: 'p004', result: '0-1' },
+    ];
+    const left = players.filter((p) => p.id !== 'p002'); // p002 disqualified
+    const table = computeStandings(left, games);
+    expect(table.map((s) => s.id)).not.toContain('p002');
+    expect(table.find((s) => s.id === 'p001')!.points).toBe(1);
+    const pairs = pairSwissRound(left, games, 2);
+    const seen = pairs.flatMap((p) => [p.white, p.black]);
+    expect(seen).not.toContain('p002');
+    expect(seen.filter(Boolean)).toHaveLength(3);
   });
 });

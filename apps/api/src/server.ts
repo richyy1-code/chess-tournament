@@ -8,6 +8,8 @@ import { GameHub } from './modules/games/hub.ts';
 import { TournamentRunner } from './modules/runner/runner.ts';
 import { FairPlayAnalyzer } from './modules/fairplay/analyzer.ts';
 import { GameReviewer } from './modules/review/reviewer.ts';
+import { GameChat } from './modules/chat/chat.service.ts';
+import { Notifier } from './modules/notifications/notifier.ts';
 import { StockfishEngine } from './modules/fairplay/engine.ts';
 import { ensureUser, parseAdminEmails } from './modules/users/users.service.ts';
 import { disabledAuth } from './middleware/auth.ts';
@@ -33,14 +35,23 @@ const hub = new GameHub(db, {
   finished: (view) => {
     void runner?.tick().catch((e) => console.error('runner tick failed', e));
     if (view.kind !== 'friendly') void analyzer?.enqueue(view.id).catch(() => undefined);
+    // Results go out after the runner has had a moment to advance the tournament.
+    setTimeout(() => void notifier.scan().catch(() => undefined), 2000);
   },
 });
+// In-app notifications, pushed live to the player's sockets.
+const notifier = new Notifier(db, { push: (userId, n) => io?.to(`user:${userId}`).emit('notify', n) });
 runner = new TournamentRunner(db, hub);
 // Engine reviews that players ask for after a game (REVIEW_DEPTH=0 turns them off).
+const chat = new GameChat(db);
 const reviewer = env.REVIEW_DEPTH > 0 ? new GameReviewer(db, { engine: () => new StockfishEngine(), depth: env.REVIEW_DEPTH }) : undefined;
 
 const app = createApp({
+  devTools: env.DEV_AUTH,
+  // Browser tests make many requests from one address, so dev mode is looser.
+  limits: env.DEV_AUTH ? { perMinute: 3000, writesPerMinute: 1000 } : {},
   reviewer,
+  chat,
   admins,
   onTournamentChange: () => void runner?.tick().catch((e) => console.error('runner tick failed', e)),
   corsOrigins: origins,
@@ -62,15 +73,19 @@ const app = createApp({
 
 const http = createServer(app);
 io = createSocketServer(http, {
+  chat,
   corsOrigins: origins,
   auth,
   resolve: (authId) => ensureUser(db, authId, () => auth.profile(authId), { admins }),
   hub,
+  // The load test opens hundreds of sockets from one machine.
+  limits: env.DEV_AUTH ? { perIp: 100_000 } : undefined,
 });
 
 const recovered = await hub.recover();
 if (recovered) console.log(`recovered ${recovered} in-progress game(s)`);
 runner.startLoop();
+notifier.startLoop();
 analyzer?.startLoop();
 void reviewer?.resume().catch((e) => console.error('review resume failed', e));
 void runner.tick();
@@ -80,6 +95,7 @@ async function shutdown(signal: string) {
   console.log(`${signal}: shutting down`);
   runner?.stop();
   analyzer?.stop();
+  notifier.stop();
   reviewer?.stop();
   hub.close();
   io?.close();

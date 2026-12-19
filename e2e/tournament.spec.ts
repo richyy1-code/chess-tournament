@@ -34,7 +34,6 @@ test('admin creates a tournament, players register, conflicts are rejected', asy
     await page.getByRole('button', { name: 'Create draft' }).click();
     await expect(page.getByText('Tournament created as a draft')).toBeVisible();
     const row = page.locator('li', { hasText: name });
-    await row.getByPlaceholder('Reason').fill('E2E test');
     await row.getByRole('button', { name: 'Open registration' }).click();
     await expect(row.getByText('Registration open')).toBeVisible();
   }
