@@ -50,6 +50,20 @@ export function requireUser(auth: AuthAdapter, resolve: ResolveUser): RequestHan
   };
 }
 
+/** Loads the user when signed in; anonymous requests continue without one. */
+export function optionalUser(auth: AuthAdapter, resolve: ResolveUser): RequestHandler {
+  return async (req, _res, next) => {
+    const authId = auth.authId(req);
+    if (!authId) return next();
+    try {
+      req.user = await resolve(authId);
+      next();
+    } catch (e) {
+      next(e);
+    }
+  };
+}
+
 /** 403 unless the signed-in user is an administrator in our database. */
 export const requireAdmin: RequestHandler = (req, res, next) => {
   if (req.user?.role !== 'admin') {

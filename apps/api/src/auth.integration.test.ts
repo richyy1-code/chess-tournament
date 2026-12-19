@@ -47,6 +47,13 @@ describe.skipIf(!url)('auth and users (integration)', () => {
     expect((await as(id).get('/api/me')).body.id).toBe(res.body.id);
   });
 
+  it('handles parallel first requests for a new user', async () => {
+    const id = identity('parallel');
+    const res = await Promise.all([1, 2, 3, 4].map(() => as(id).get('/api/me')));
+    expect(res.map((r) => r.status)).toEqual([200, 200, 200, 200]);
+    expect(new Set(res.map((r) => r.body.id)).size).toBe(1);
+  });
+
   it('keeps usernames unique', async () => {
     const a = await as(identity('dup1', `taken${run}`)).get('/api/me');
     const b = await as(identity('dup2', `taken${run}`)).get('/api/me');

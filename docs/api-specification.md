@@ -56,3 +56,43 @@ npm run admin:grant -w @ct/api -- --email you@example.com --reason "Founding adm
 npm run admin:grant -w @ct/api -- --email someone@example.com --reason "..." --actor you@example.com
 npm run admin:grant -w @ct/api -- --email someone@example.com --reason "..." --revoke
 ```
+
+
+## Tournaments
+
+### Public
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/api/tournaments` | Non-draft tournaments: `{ id, name, status, startsAt, registrationClosesAt, maxParticipants, leagueRounds, registered, isRegistered }` |
+| GET | `/api/tournaments/:id` | Adds `description`, `settings`, `players [{id, username}]` and `schedule [{type, round, slot, startsAt, endsAt}]`. Drafts are visible to admins only |
+
+### Players (signed in)
+
+| Method | Path | Errors (409 unless noted) |
+|---|---|---|
+| POST | `/api/tournaments/:id/registration` | `invalid_status`, `registration_closed`, `already_registered`, `full`, `schedule_conflict` (with `details.conflicts`), 403 `disqualified` |
+| DELETE | `/api/tournaments/:id/registration` | `invalid_status`, `not_registered`. Only while registration is open |
+
+When registration succeeds, the player holds every session: league sessions as `confirmed`, and knockout sessions as `provisional`.
+
+### Admin
+
+Every action body includes `reason` (3 to 500 chars), which is written to `audit_logs`.
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/api/admin/tournaments` | Includes drafts |
+| POST | `/api/admin/tournaments` | `{ name, description?, registrationClosesAt, startsAt, maxParticipants (4 to 1024), leagueRounds? }`. Creates a draft |
+| PATCH | `/api/admin/tournaments/:id` | Times, size and round override can change only in draft. Name and description can change until the tournament ends |
+| POST | `/api/admin/tournaments/:id/open` | Draft → registration open. Lays out and stores the full schedule for `maxParticipants` |
+| POST | `/api/admin/tournaments/:id/close` | Locks the field and returns `{ participants, canStart }`. Drops surplus rounds (trailing league rounds, leading knockout rounds). Session times never move |
+| POST | `/api/admin/tournaments/:id/cancel` | Releases all reservations |
+
+### Lifecycle
+
+`draft → registration_open → registration_closed → league → knockout → completed`. A tournament can be `cancelled` from any state before `completed`. `suspended` is reserved for outages (milestone 6).
+
+## Development sign-in
+
+With `DEV_AUTH=true` (refused when `NODE_ENV=production`), `Authorization: Bearer dev:<name>` signs in as `<name>`. The web app offers a name box when built in dev mode with `VITE_DEV_AUTH=true`. Browser tests (`npm run test:e2e`) use this.

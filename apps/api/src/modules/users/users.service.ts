@@ -22,8 +22,25 @@ export function baseUsername(profile: IdentityProfile): string {
 export async function ensureUser(db: Db, authId: string, fetchProfile: () => Promise<IdentityProfile>): Promise<CurrentUser> {
   const [existing] = await db.select().from(users).where(eq(users.authId, authId));
   if (existing) return toCurrent(existing);
-
   const profile = await fetchProfile();
+  try {
+    return await createOrLink(db, authId, profile);
+  } catch (e) {
+    // Two first requests at once (e.g. parallel page loads): the other one won, use its row.
+    if (isUniqueViolation(e)) {
+      const [row] = await db.select().from(users).where(eq(users.authId, authId));
+      if (row) return toCurrent(row);
+    }
+    throw e;
+  }
+}
+
+export function isUniqueViolation(e: unknown): boolean {
+  const err = e as { code?: string; cause?: { code?: string } };
+  return err.code === '23505' || err.cause?.code === '23505';
+}
+
+async function createOrLink(db: Db, authId: string, profile: IdentityProfile): Promise<CurrentUser> {
   const email = profile.email.toLowerCase();
   return db.transaction(async (tx) => {
     const [byEmail] = await tx.select().from(users).where(eq(users.email, email)).for('update');
@@ -70,7 +87,7 @@ export async function updateProfile(
     });
     return 'ok';
   } catch (e) {
-    if ((e as { cause?: { code?: string }; code?: string }).cause?.code === '23505' || (e as { code?: string }).code === '23505') return 'username_taken';
+    if (isUniqueViolation(e)) return 'username_taken';
     throw e;
   }
 }

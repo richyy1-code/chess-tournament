@@ -56,6 +56,8 @@ export interface TournamentSettings {
   bufferMinutes: number;
   /** Extra minutes reserved after each knockout round for Armageddon. */
   tiebreakReserveMinutes: number;
+  /** Pause between the league and the knockout. */
+  breakBeforeKnockoutMinutes: number;
 }
 
 export const tournaments = pgTable('tournaments', {

@@ -6,7 +6,8 @@ import { healthRouter, type HealthDeps } from './modules/health/health.routes.ts
 import { meRouter } from './modules/users/users.routes.ts';
 import { adminRouter } from './modules/admin/admin.routes.ts';
 import { ensureUser } from './modules/users/users.service.ts';
-import { requireAdmin, requireUser, type AuthAdapter } from './middleware/auth.ts';
+import { optionalUser, requireAdmin, requireUser, type AuthAdapter } from './middleware/auth.ts';
+import { adminTournamentsRouter, playerTournamentsRouter, publicTournamentsRouter } from './modules/tournaments/tournaments.routes.ts';
 import { errorHandler, notFound } from './middleware/errors.ts';
 
 export interface AppDeps extends HealthDeps {
@@ -27,8 +28,11 @@ export function createApp(deps: AppDeps) {
   app.use('/api/health', healthRouter(deps));
 
   app.use(deps.auth.middleware);
-  const signedIn = requireUser(deps.auth, (authId) => ensureUser(deps.db, authId, () => deps.auth.profile(authId)));
+  const resolve = (authId: string) => ensureUser(deps.db, authId, () => deps.auth.profile(authId));
+  const signedIn = requireUser(deps.auth, resolve);
   app.use('/api/me', signedIn, meRouter(deps.db));
+  app.use('/api/tournaments', playerTournamentsRouter(deps.db, signedIn), publicTournamentsRouter(deps.db, optionalUser(deps.auth, resolve)));
+  app.use('/api/admin/tournaments', signedIn, requireAdmin, adminTournamentsRouter(deps.db));
   app.use('/api/admin', signedIn, requireAdmin, adminRouter());
 
   app.use(notFound);

@@ -13,6 +13,11 @@ const schema = z.object({
   /** Clerk keys (dashboard > API keys). Without them sign-in is disabled. */
   CLERK_SECRET_KEY: optional(z.string().startsWith('sk_')),
   CLERK_PUBLISHABLE_KEY: optional(z.string().startsWith('pk_')),
+  /** Development only: accept "Bearer dev:<name>" instead of Clerk. */
+  DEV_AUTH: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
+}).refine((e) => !(e.DEV_AUTH && e.NODE_ENV === 'production'), {
+  message: 'DEV_AUTH must never be enabled in production',
+  path: ['DEV_AUTH'],
 });
 
 export type Env = z.infer<typeof schema>;
