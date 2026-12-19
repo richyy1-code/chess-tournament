@@ -64,5 +64,7 @@ export function useGameSocket(gameId: string, token: TokenGetter) {
         return r;
       }),
     resign: () => call((s, ack) => s.emit('game:resign', { gameId }, ack)),
+    offerDraw: () => call((s, ack) => s.emit('game:draw:offer', { gameId }, ack)),
+    respondDraw: (accept: boolean) => call((s, ack) => s.emit('game:draw:respond', { gameId, accept }, ack)),
   };
 }

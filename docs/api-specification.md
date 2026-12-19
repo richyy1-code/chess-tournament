@@ -30,6 +30,8 @@ Socket.IO at `/socket.io`. Event types are in `packages/shared-types`.
 | client → server | `game:leave` | `{ gameId }` |
 | client → server | `game:move` | `{ gameId, ply, uci }` → ack `{ ok, view }` or `{ ok: false, error }` |
 | client → server | `game:resign` | `{ gameId }` → ack |
+| client → server | `game:draw:offer` | `{ gameId }` → ack. Offers a draw, or accepts the opponent's pending offer. One offer per move you make (`already_offered`, `offer_limit`) |
+| client → server | `game:draw:respond` | `{ gameId, accept }` → ack. Accepts (game ends `1/2-1/2`, `draw_agreement`) or declines. Moving instead of answering also declines. `GameView.drawOffer` shows the pending side (`no_offer`) |
 
 Sockets authenticate with `auth: { token }` in the handshake, using the same token as REST. Move errors are `illegal`, `not_your_turn`, `stale` (the position changed; `ply` must equal the number of moves played), `not_in_progress`, `flagged` and `forbidden`. Resubmitting the move just accepted returns the current state and doesn't create a duplicate. The `moves (game_id, ply)` primary key backs this up.
 

@@ -108,6 +108,8 @@ export interface GameView {
   };
   /** Set while a player is disconnected: who, and when they forfeit. */
   disconnected: { color: Color; deadline: number } | null;
+  /** The side with a pending draw offer, if any. */
+  drawOffer: Color | null;
   serverNow: number;
 }
 
@@ -127,4 +129,7 @@ export interface ClientToServerEvents {
   /** `ply` is the number of moves already played; it makes resubmissions harmless. */
   'game:move': (data: { gameId: string; ply: number; uci: string }, ack: Ack<{ view: GameView }>) => void;
   'game:resign': (data: { gameId: string }, ack: Ack) => void;
+  /** Offer a draw. If the opponent already offered one, this accepts it. */
+  'game:draw:offer': (data: { gameId: string }, ack: Ack) => void;
+  'game:draw:respond': (data: { gameId: string; accept: boolean }, ack: Ack) => void;
 }

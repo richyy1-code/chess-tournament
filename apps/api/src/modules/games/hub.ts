@@ -34,6 +34,10 @@ interface Live {
   flagTimer?: NodeJS.Timeout;
   connections: Record<Color, number>;
   disconnect: { color: Color; deadline: number; timer: NodeJS.Timeout } | null;
+  /** Pending draw offer (in memory; a server restart clears it). */
+  drawOffer: Color | null;
+  /** Move count when each side last offered, so a declined offer can't be repeated before moving. */
+  lastOffer: Record<Color, number>;
 }
 
 /**
@@ -94,6 +98,8 @@ export class GameHub {
       },
       connections: { white: 0, black: 0 },
       disconnect: null,
+      drawOffer: null,
+      lastOffer: { white: -1, black: -1 },
     };
     this.live.set(gameId, l);
     if (g.status === 'in_progress') this.armFlag(l);
@@ -115,6 +121,7 @@ export class GameHub {
       termination: l.row.termination,
       clock: { ...l.clock },
       disconnected: l.disconnect ? { color: l.disconnect.color, deadline: l.disconnect.deadline } : null,
+      drawOffer: l.drawOffer,
       serverNow: this.now(),
     };
   }
@@ -269,6 +276,8 @@ export class GameHub {
       }
       l.uci.push(uci);
       l.san.push(san);
+      // Moving instead of answering declines the opponent's offer; your own offer stands.
+      if (l.drawOffer && l.drawOffer !== color) l.drawOffer = null;
       l.clock = clock;
       l.row = { ...l.row, whiteMs: clock.whiteMs, blackMs: clock.blackMs, activeColor: clock.active, lastTransitionAt: new Date(now) };
 
@@ -287,6 +296,42 @@ export class GameHub {
       if (!color) throw new GameError('forbidden', 'You are not playing in this game');
       return this.finish(l, color === 'white' ? '0-1' : '1-0', 'resignation');
     });
+  }
+
+  /**
+   * Offer a draw. If the opponent's offer is pending, this accepts it. A side
+   * can offer once per move it makes, so a declined offer can't be spammed.
+   */
+  offerDraw(gameId: string, userId: string): Promise<GameView> {
+    return this.serial(gameId, async () => {
+      const l = await this.get(gameId);
+      const color = this.player(l, userId);
+      if (l.drawOffer && l.drawOffer !== color) return this.finish(l, '1/2-1/2', 'draw_agreement');
+      if (l.drawOffer === color) throw new GameError('already_offered', 'You already offered a draw');
+      if (l.lastOffer[color] === l.uci.length) throw new GameError('offer_limit', 'Make a move before offering again');
+      l.drawOffer = color;
+      l.lastOffer[color] = l.uci.length;
+      return this.broadcast(l);
+    });
+  }
+
+  /** Accept or decline the opponent's pending draw offer. */
+  respondDraw(gameId: string, userId: string, accept: boolean): Promise<GameView> {
+    return this.serial(gameId, async () => {
+      const l = await this.get(gameId);
+      const color = this.player(l, userId);
+      if (!l.drawOffer || l.drawOffer === color) throw new GameError('no_offer', 'There is no draw offer to answer');
+      if (accept) return this.finish(l, '1/2-1/2', 'draw_agreement');
+      l.drawOffer = null;
+      return this.broadcast(l);
+    });
+  }
+
+  private player(l: Live, userId: string): Color {
+    if (l.row.status !== 'in_progress') throw new GameError('not_in_progress', 'The game is not in progress');
+    const color = this.colorOf(l, userId);
+    if (!color) throw new GameError('forbidden', 'You are not playing in this game');
+    return color;
   }
 
   // ---------- endings ----------
@@ -314,6 +359,7 @@ export class GameHub {
     clearTimeout(l.flagTimer);
     if (l.disconnect) clearTimeout(l.disconnect.timer);
     l.disconnect = null;
+    l.drawOffer = null;
     l.clock = stopClock(l.clock, now);
     // A flag can't leave negative time on the record.
     const r = remaining(l.clock, now);

@@ -160,6 +160,37 @@ describe.skipIf(!url)('game server (integration)', () => {
     expect(await hub.resign(id, black.id)).toMatchObject({ result: '1-0', termination: 'resignation' });
   });
 
+  it('ends in a draw when the opponent accepts an offer', async () => {
+    const hub = mkHub();
+    const id = await newGame();
+    await hub.start(id);
+    await expect(hub.offerDraw(id, stranger.id)).rejects.toMatchObject({ code: 'forbidden' });
+    expect((await hub.offerDraw(id, white.id)).drawOffer).toBe('white');
+    await expect(hub.offerDraw(id, white.id)).rejects.toMatchObject({ code: 'already_offered' });
+    await expect(hub.respondDraw(id, white.id, true)).rejects.toMatchObject({ code: 'no_offer' });
+    const v = await hub.respondDraw(id, black.id, true);
+    expect(v).toMatchObject({ status: 'completed', result: '1/2-1/2', termination: 'draw_agreement', drawOffer: null });
+    const [row] = await db.select().from(schema.games).where(eq(schema.games.id, id));
+    expect(row.pgn).toContain('[Termination "draw_agreement"]');
+  });
+
+  it('handles declined offers, moving past an offer and repeat offers', async () => {
+    const hub = mkHub();
+    const id = await newGame();
+    await hub.start(id);
+    await hub.offerDraw(id, white.id);
+    expect((await hub.respondDraw(id, black.id, false)).drawOffer).toBeNull();
+    // No second offer until White has moved again.
+    await expect(hub.offerDraw(id, white.id)).rejects.toMatchObject({ code: 'offer_limit' });
+    await hub.move(id, white.id, 0, 'e2e4');
+    expect((await hub.offerDraw(id, white.id)).drawOffer).toBe('white');
+    // Black moves instead of answering: that declines it.
+    expect((await hub.move(id, black.id, 1, 'e7e5')).drawOffer).toBeNull();
+    // Offering when the opponent's offer is pending accepts it.
+    await hub.offerDraw(id, black.id);
+    expect(await hub.offerDraw(id, white.id)).toMatchObject({ result: '1/2-1/2', termination: 'draw_agreement' });
+  });
+
   it('serves moves over Socket.IO with authenticated players', async () => {
     const hub = mkHub();
     const auth: AuthAdapter = {
