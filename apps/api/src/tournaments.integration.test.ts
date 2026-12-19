@@ -152,7 +152,7 @@ describe.skipIf(!url)('tournament management (integration)', () => {
     const id = await newTournament(base + 120 * HOUR);
     await as('admin').post(`/api/admin/tournaments/${id}/open`, reason);
     await as('z1').post(`/api/tournaments/${id}/registration`);
-    expect((await as('admin').post(`/api/admin/tournaments/${id}/cancel`, { reason: 'x' })).status).toBe(400);
+    expect((await as('admin').post(`/api/admin/tournaments/${id}/cancel`, { reason: 'x'.repeat(501) })).status).toBe(400);
     expect((await as('admin').post(`/api/admin/tournaments/${id}/cancel`, reason)).body.status).toBe('cancelled');
     const held = await db.select().from(schema.reservations).where(eq(schema.reservations.tournamentId, id));
     expect(held.every((r) => r.status === 'released')).toBe(true);

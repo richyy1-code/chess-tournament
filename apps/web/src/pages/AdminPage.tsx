@@ -1,8 +1,9 @@
 import { formatTimeControl, sessionMinutesFor } from '@ct/shared-types';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link } from 'react-router';
 import { api, errorText } from '../lib/api.ts';
 import { FairPlayAdmin } from '../features/fairplay/FairPlayAdmin.tsx';
+import { UnsettledGames } from '../features/games/UnsettledGames.tsx';
 import { btn, btnDanger, btnPrimary, input, label } from '../components/ui.ts';
 import { StatusChip } from '../features/tournaments/StatusChip.tsx';
 import { useSession } from '../features/authentication/auth.tsx';
@@ -23,7 +24,7 @@ const ACTIONS: Record<string, Action[]> = {
   completed: ['delete'],
   cancelled: ['delete'],
 };
-const ACTION_LABEL: Record<Action, string> = { open: 'Open registration', close: 'Close registration', cancel: 'Cancel', delete: 'Delete…' };
+const ACTION_LABEL: Record<Action, string> = { open: 'Open registration', close: 'Close registration', cancel: 'Cancel…', delete: 'Delete…' };
 
 /** Local datetime-local value an hour (or n hours) from now, rounded to the half hour. */
 function inHours(n: number) {
@@ -40,11 +41,8 @@ export function AdminPage() {
   const [form, setForm] = useState({ name: '', description: '', startsAt: inHours(48), registrationClosesAt: inHours(47), maxParticipants: 16, leagueRounds: '', minutes: 15, increment: 0 });
   const [customTc, setCustomTc] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const [reason, setReason] = useState<Record<string, string>>({});
-  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const [confirm, setConfirm] = useState<{ id: string; action: 'cancel' | 'delete' } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [friendly, setFriendly] = useState({ white: '', black: '', minutes: 15, reason: '' });
-  const navigate = useNavigate();
 
   const load = useCallback(() => {
     api<TournamentSummary[]>('/api/admin/tournaments', { token: s.token }).then(setList).catch(() => setList([]));
@@ -84,44 +82,25 @@ export function AdminPage() {
   }
 
   async function run(id: string, action: Action) {
-    const r = reason[id]?.trim() ?? '';
-    if (r.length < 3) {
-      setMsg({ ok: false, text: 'Add a reason (at least 3 characters) for the audit log first.' });
-      return;
-    }
     setBusy(true);
     setMsg(null);
     try {
       if (action === 'delete') {
-        await api(`/api/admin/tournaments/${id}`, { method: 'DELETE', token: s.token, body: { reason: r } });
-        setConfirmDelete(null);
+        await api(`/api/admin/tournaments/${id}`, { method: 'DELETE', token: s.token, body: {} });
+        setConfirm(null);
         setList((xs) => xs.filter((x) => x.id !== id));
         setMsg({ ok: true, text: 'Tournament deleted.' });
         return;
       }
-      const res = await api<{ canStart?: boolean; participants?: number }>(`/api/admin/tournaments/${id}/${action}`, { method: 'POST', token: s.token, body: { reason: r } });
+      const res = await api<{ canStart?: boolean; participants?: number }>(`/api/admin/tournaments/${id}/${action}`, { method: 'POST', token: s.token, body: {} });
+      setConfirm(null);
       setMsg({
         ok: res.canStart !== false,
         text: action === 'close'
           ? res.canStart ? `Registration closed with ${res.participants} players.` : `Registration closed with ${res.participants} players. At least 4 are needed to begin.`
           : 'Done.',
       });
-      setReason((x) => ({ ...x, [id]: '' }));
       load();
-    } catch (err) {
-      setMsg({ ok: false, text: errorText(err) });
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function startFriendly(e: FormEvent) {
-    e.preventDefault();
-    setBusy(true);
-    setMsg(null);
-    try {
-      const v = await api<{ id: string }>('/api/admin/games', { method: 'POST', token: s.token, body: friendly });
-      navigate(`/games/${v.id}`);
     } catch (err) {
       setMsg({ ok: false, text: errorText(err) });
     } finally {
@@ -189,24 +168,6 @@ export function AdminPage() {
         <button className={btnPrimary} disabled={busy}>Create draft</button>
         {msg && <p role="status" className={msg.ok ? 'text-emerald-700' : 'text-rose-700'}>{msg.text}</p>}
       </form>
-      <form onSubmit={startFriendly} className="card flex flex-col gap-4 p-5">
-        <h2 className="text-xl font-semibold tracking-tight">Test game</h2>
-        <div className="grid grid-cols-2 gap-3">
-          <label className={label}><span>White (username)</span>
-            <input id="f-white" className={input} required value={friendly.white} onChange={(e) => setFriendly({ ...friendly, white: e.target.value.trim() })} />
-          </label>
-          <label className={label}><span>Black (username)</span>
-            <input id="f-black" className={input} required value={friendly.black} onChange={(e) => setFriendly({ ...friendly, black: e.target.value.trim() })} />
-          </label>
-        </div>
-        <label className={label}><span>Minutes per side</span>
-          <input id="f-min" type="number" min={1} max={60} className={input} value={friendly.minutes} onChange={(e) => setFriendly({ ...friendly, minutes: Number(e.target.value) })} />
-        </label>
-        <label className={label}><span>Reason</span>
-          <input id="f-reason" className={input} required minLength={3} value={friendly.reason} onChange={(e) => setFriendly({ ...friendly, reason: e.target.value })} />
-        </label>
-        <button className={btnPrimary} disabled={busy}>Start game</button>
-      </form>
       </div>
 
       <section>
@@ -221,30 +182,30 @@ export function AdminPage() {
               <p className="mt-1 text-sm text-muted">{t.registered}/{t.maxParticipants} players · {t.timeControl ? `${formatTimeControl(t.timeControl)} · ` : ''}{fmt.dateTime(t.startsAt)}</p>
               {ACTIONS[t.status] && (
                 <div className="mt-3 flex flex-wrap gap-2">
-                  <input
-                    aria-label={`Reason for ${t.name}`}
-                    placeholder="Reason (audit log)"
-                    className={`${input} max-w-xs flex-1`}
-                    value={reason[t.id] ?? ''}
-                    onChange={(e) => setReason((x) => ({ ...x, [t.id]: e.target.value }))}
-                  />
                   {ACTIONS[t.status].map((a) => (
                     <button key={a} className={a === 'cancel' || a === 'delete' ? btnDanger : btnPrimary} disabled={busy}
-                      onClick={() => (a === 'delete' ? setConfirmDelete(t.id) : run(t.id, a))}>{ACTION_LABEL[a]}</button>
+                      onClick={() => (a === 'delete' || a === 'cancel' ? setConfirm({ id: t.id, action: a }) : run(t.id, a))}>{ACTION_LABEL[a]}</button>
                   ))}
                 </div>
               )}
-              {confirmDelete === t.id && (
+              {confirm?.id === t.id && (
                 <div role="alert" className="reveal mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 p-3">
-                  <p className="mr-auto text-sm text-rose-800">Delete “{t.name}” for good? Its games, results and registrations go too. This can’t be undone.</p>
-                  <button className={btnDanger} disabled={busy} onClick={() => run(t.id, 'delete')}>Delete permanently</button>
-                  <button className={btn} disabled={busy} onClick={() => setConfirmDelete(null)}>Keep it</button>
+                  <p className="mr-auto text-sm text-rose-800">
+                    {confirm.action === 'delete'
+                      ? <>Delete “{t.name}” for good? Its games, results and registrations go too. This can’t be undone.</>
+                      : <>Cancel “{t.name}”? Games not yet played are called off, live games stop, and players’ calendar holds are freed. This can’t be undone.</>}
+                  </p>
+                  <button className={btnDanger} disabled={busy} onClick={() => run(t.id, confirm.action)}>
+                    {confirm.action === 'delete' ? 'Delete permanently' : 'Cancel tournament'}
+                  </button>
+                  <button className={btn} disabled={busy} onClick={() => setConfirm(null)}>Keep it</button>
                 </div>
               )}
             </li>
           ))}
           {list.length === 0 && <li className="text-muted">None yet.</li>}
         </ul>
+        <UnsettledGames />
         <FairPlayAdmin />
       </section>
     </div>

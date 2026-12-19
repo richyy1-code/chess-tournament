@@ -14,7 +14,7 @@ import { DomainError } from './lib/errors.ts';
 import { optionalUser, requireAdmin, requireUser, type AuthAdapter } from './middleware/auth.ts';
 import { adminTournamentsRouter, playerTournamentsRouter, publicTournamentsRouter } from './modules/tournaments/tournaments.routes.ts';
 import { errorHandler, notFound } from './middleware/errors.ts';
-import { adminGamesRouter, gamesRouter, liveGamesRoute, myGamesRoute } from './modules/games/games.routes.ts';
+import { adminGamesRouter, devGamesRouter, gamesRouter, liveGamesRoute, myGamesRoute } from './modules/games/games.routes.ts';
 import type { GameHub } from './modules/games/hub.ts';
 import type { GameReviewer } from './modules/review/reviewer.ts';
 import type { GameChat } from './modules/chat/chat.service.ts';
@@ -33,6 +33,8 @@ export interface AppDeps extends HealthDeps {
   admins?: string[];
   /** Called after an admin decision changes a tournament (e.g. a disqualification) so the runner reacts at once. */
   onTournamentChange?: () => void;
+  /** Development only (with DEV_AUTH): lets browser tests start a friendly game. */
+  devTools?: boolean;
 }
 
 /** Build the Express app. Kept free of global state so tests can inject fakes. */
@@ -72,10 +74,11 @@ export function createApp(deps: AppDeps) {
   });
   if (deps.hub) {
     app.use('/api/games', maybeUser, liveGamesRoute(deps.db), ...(deps.reviewer ? [reviewRouter(deps.reviewer)] : []), gamesRouter(deps.hub, deps.chat));
-    app.use('/api/admin/games', signedIn, requireAdmin, adminGamesRouter(deps.db, deps.hub));
+    app.use('/api/admin/games', signedIn, requireAdmin, adminGamesRouter(deps.db, deps.onTournamentChange));
+    if (deps.devTools) app.use('/api/dev/games', signedIn, devGamesRouter(deps.db, deps.hub));
   }
   app.use('/api/tournaments', playerTournamentsRouter(deps.db, signedIn), publicTournamentsRouter(deps.db, maybeUser));
-  app.use('/api/admin/tournaments', signedIn, requireAdmin, adminTournamentsRouter(deps.db));
+  app.use('/api/admin/tournaments', signedIn, requireAdmin, adminTournamentsRouter(deps.db, deps.onTournamentChange));
   app.use('/api/admin/fair-play', signedIn, requireAdmin, adminFairPlayRouter(deps.db, deps.hub, deps.onTournamentChange));
   app.use('/api/admin', signedIn, requireAdmin, adminRouter());
 

@@ -91,7 +91,7 @@ export interface TournamentPatch {
   maxParticipants?: number;
   leagueRounds?: number | null;
   timeControl?: { minutes: number; increment: number };
-  reason: string;
+  reason?: string;
 }
 
 /**
@@ -117,7 +117,7 @@ export async function updateTournament(db: Db, adminId: string, id: string, patc
     const starts = next.startsAt ?? t.startsAt;
     if (closes >= starts) throw new DomainError(400, 'invalid', 'Registration must close before the tournament starts');
     const [updated] = await tx.update(tournaments).set({ ...next, updatedAt: new Date() }).where(eq(tournaments.id, id)).returning();
-    await audit(tx, adminId, 'tournament.update', reason, { tournamentId: id, changes: { ...fields, timeControl } });
+    await audit(tx, adminId, 'tournament.update', reason ?? '', { tournamentId: id, changes: { ...fields, timeControl } });
     return updated;
   });
 }
@@ -196,6 +196,12 @@ export async function cancelTournament(db: Db, adminId: string, id: string, reas
     const t = await lockTournament(tx, id);
     requireStatus(t, 'draft', 'registration_open', 'registration_closed', 'league', 'knockout', 'suspended');
     await tx.update(reservations).set({ status: 'released' }).where(eq(reservations.tournamentId, id));
+    // Games not yet started are called off; live ones are stopped by the runner on its next tick.
+    const scheduled = tx.select({ id: games.id }).from(games)
+      .innerJoin(pairings, eq(pairings.id, games.pairingId))
+      .innerJoin(tournamentRounds, eq(tournamentRounds.id, pairings.roundId))
+      .where(and(eq(tournamentRounds.tournamentId, id), eq(games.status, 'scheduled')));
+    await tx.update(games).set({ status: 'aborted', termination: 'admin_decision', endedAt: new Date() }).where(inArray(games.id, scheduled));
     const [updated] = await tx.update(tournaments).set({ status: 'cancelled', updatedAt: new Date() }).where(eq(tournaments.id, id)).returning();
     await audit(tx, adminId, 'tournament.cancel', reason, { tournamentId: id, previousStatus: t.status });
     return updated;

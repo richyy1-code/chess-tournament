@@ -20,6 +20,17 @@ export async function makeAdmin(username: string) {
   await client.end();
 }
 
+/** Start a friendly game through the API's development-only endpoint. Returns its id. */
+export async function startFriendlyGame(as: string, white: string, black: string) {
+  const res = await fetch('http://localhost:3001/api/dev/games', {
+    method: 'POST',
+    headers: { authorization: `Bearer dev:${as}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ white, black }),
+  });
+  if (!res.ok) throw new Error(`could not start a game: ${res.status} ${await res.text()}`);
+  return ((await res.json()) as { id: string }).id;
+}
+
 /** Click-move on a chessground board (works for either orientation). */
 export async function move(page: Page, from: string, to: string) {
   const board = page.locator('cg-board');

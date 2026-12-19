@@ -329,6 +329,15 @@ export class GameHub {
     });
   }
 
+  /** Stop a live game with no result (its tournament was cancelled). */
+  abort(gameId: string): Promise<GameView> {
+    return this.serial(gameId, async () => {
+      const l = await this.get(gameId);
+      if (l.row.status !== 'in_progress') throw new GameError('not_in_progress', 'The game is not in progress');
+      return this.finish(l, '*', 'admin_decision', 'aborted');
+    });
+  }
+
   /**
    * Offer a draw. If the opponent's offer is pending, this accepts it. A side
    * can offer once per move it makes, so a declined offer can't be spammed.

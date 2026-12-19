@@ -1,15 +1,47 @@
 import { describe, it, expect, afterAll } from 'vitest';
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, inArray } from 'drizzle-orm';
 import { createDb, schema } from '@ct/database';
 import { GameHub } from './modules/games/hub.ts';
-import { TournamentRunner } from './modules/runner/runner.ts';
-import { createTournament, getTournament, openRegistration, register } from './modules/tournaments/tournaments.service.ts';
+import { KNOCKOUT_BREAK_MS, LATE_START_LEAD_MS, TournamentRunner } from './modules/runner/runner.ts';
+import { cancelTournament, createTournament, getTournament, openRegistration, register } from './modules/tournaments/tournaments.service.ts';
+import { abortedTournamentGames, settleAbortedGame } from './modules/games/games.repo.ts';
 import { ensureUser } from './modules/users/users.service.ts';
 
 const url = process.env.DATABASE_URL;
 const { db, pool } = url ? createDb(url) : ({} as ReturnType<typeof createDb>);
 const run = Math.random().toString(36).slice(2, 8);
 const MIN = 60_000;
+
+type G = typeof schema.games.$inferSelect;
+type R = typeof schema.tournamentRounds.$inferSelect;
+
+/**
+ * Timing guarantees for a finished tournament: nobody is ever in two games
+ * at once, league rounds never overlap, and the knockout begins only after
+ * the last league game, with the full break in between.
+ */
+function checkTimeline(all: { game: G; round: R }[]) {
+  const played = all.filter((g) => g.game.startedAt && g.game.endedAt);
+  const byPlayer = new Map<string, G[]>();
+  for (const { game } of played) for (const p of [game.whitePlayerId, game.blackPlayerId]) byPlayer.set(p, [...(byPlayer.get(p) ?? []), game]);
+  for (const list of byPlayer.values()) {
+    list.sort((a, b) => a.startedAt!.getTime() - b.startedAt!.getTime());
+    for (let i = 1; i < list.length; i++) expect(list[i].startedAt!.getTime()).toBeGreaterThanOrEqual(list[i - 1].endedAt!.getTime());
+  }
+  const league = played.filter((g) => g.round.type === 'league');
+  const rounds = [...new Set(league.map((g) => g.round.roundNumber))].sort((a, b) => a - b);
+  for (let i = 1; i < rounds.length; i++) {
+    const prevEnd = Math.max(...league.filter((g) => g.round.roundNumber === rounds[i - 1]).map((g) => g.game.endedAt!.getTime()));
+    const nextStart = Math.min(...league.filter((g) => g.round.roundNumber === rounds[i]).map((g) => g.game.startedAt!.getTime()));
+    expect(nextStart).toBeGreaterThanOrEqual(prevEnd);
+  }
+  const ko = played.filter((g) => g.round.type === 'knockout');
+  if (league.length && ko.length) {
+    const leagueEnd = Math.max(...league.map((g) => g.game.endedAt!.getTime()));
+    const koStart = Math.min(...ko.map((g) => g.game.startedAt!.getTime()));
+    expect(koStart - leagueEnd).toBeGreaterThanOrEqual(KNOCKOUT_BREAK_MS);
+  }
+}
 
 describe.skipIf(!url)('tournament runner (integration): a full tournament with no manual steps', () => {
   afterAll(() => pool.end());
@@ -136,6 +168,7 @@ describe.skipIf(!url)('tournament runner (integration): a full tournament with n
     expect(detail.rounds.map((r) => `${r.type}${r.round}`)).toEqual(['league1', 'league2', 'knockout1', 'knockout2']);
     expect(detail.rounds.at(-1)!.pairings).toHaveLength(1);
 
+    checkTimeline(all);
     hub.close();
   }, 60_000);
 
@@ -164,5 +197,189 @@ describe.skipIf(!url)('tournament runner (integration): a full tournament with n
     await runner.tick();
     expect(await status()).toBe('cancelled');
     hub.close();
+  });
+
+  /** A tournament with four players and the runner on a fake clock. */
+  async function setup(tag: string, n = 4) {
+    const start = Date.UTC(2033, 0, 1, 10) + Math.floor(Math.random() * 5000) * 7 * 24 * 60 * MIN;
+    const clock = { now: start - 3 * 60 * MIN };
+    const hub = new GameHub(db, { publish: () => {} }, { now: () => clock.now });
+    const scope: string[] = [];
+    let seed = 11;
+    const rng = () => ((seed = (seed * 1664525 + 1013904223) % 2 ** 32) / 2 ** 32);
+    const runner = new TournamentRunner(db, hub, { now: () => clock.now, rng, only: () => scope });
+    const admin = await ensureUser(db, `${tag}_admin_${run}`, async () => ({ email: `${tag}_admin_${run}@test.local`, username: `${tag}_admin_${run}` }));
+    const t = await createTournament(db, admin.id, {
+      name: `${tag} ${run}`, maxParticipants: 8, leagueRounds: 2,
+      registrationClosesAt: new Date(start - 30 * MIN).toISOString(), startsAt: new Date(start).toISOString(),
+    });
+    scope.push(t.id);
+    await openRegistration(db, admin.id, t.id, 'test');
+    const players = [];
+    for (let i = 0; i < n; i++) {
+      const u = await ensureUser(db, `${tag}_p${i}_${run}`, async () => ({ email: `${tag}_p${i}_${run}@test.local`, username: `${tag}_p${i}_${run}` }));
+      await register(db, u.id, t.id);
+      players.push(u);
+    }
+    const status = async () => (await db.select().from(schema.tournaments).where(eq(schema.tournaments.id, t.id)))[0].status;
+    const tGames = () =>
+      db.select({ game: schema.games, round: schema.tournamentRounds })
+        .from(schema.games)
+        .innerJoin(schema.pairings, eq(schema.pairings.id, schema.games.pairingId))
+        .innerJoin(schema.tournamentRounds, eq(schema.tournamentRounds.id, schema.pairings.roundId))
+        .where(eq(schema.tournamentRounds.tournamentId, t.id))
+        .orderBy(asc(schema.games.scheduledStart));
+    const sessionStart = async (type: 'league' | 'knockout', round: number, slot = 1) => {
+      const [row] = await db.select({ at: schema.sessions.startsAt }).from(schema.sessions)
+        .innerJoin(schema.tournamentRounds, eq(schema.tournamentRounds.id, schema.sessions.roundId))
+        .where(and(eq(schema.tournamentRounds.tournamentId, t.id), eq(schema.tournamentRounds.type, type), eq(schema.tournamentRounds.roundNumber, round), eq(schema.sessions.slot, slot)));
+      return row.at.getTime();
+    };
+    const resignAll = async () => {
+      for (const { game } of (await tGames()).filter((g) => g.game.status === 'in_progress')) {
+        await hub.resign(game.id, rng() < 0.5 ? game.whitePlayerId : game.blackPlayerId);
+      }
+    };
+    return { start, clock, hub, runner, admin, t, players, status, tGames, sessionStart, resignAll };
+  }
+
+  it('games that overrun push the next round back; league and knockout never overlap', async () => {
+    const x = await setup('late');
+    x.clock.now = x.start - 30 * MIN;
+    await x.runner.tick();
+    x.clock.now = x.start;
+    await x.runner.tick();
+    expect((await x.tGames()).filter((g) => g.game.status === 'in_progress')).toHaveLength(2);
+
+    // Round 1 runs 5 minutes past round 2's slot: round 2 waits for it, then starts 3 minutes later.
+    x.clock.now = (await x.sessionStart('league', 2)) + 5 * MIN;
+    await x.runner.tick();
+    expect((await x.tGames()).filter((g) => g.round.roundNumber === 2 && g.round.type === 'league')).toHaveLength(0);
+    await x.resignAll();
+    await x.runner.tick();
+    const r2 = (await x.tGames()).filter((g) => g.round.type === 'league' && g.round.roundNumber === 2);
+    expect(r2).toHaveLength(2);
+    expect(r2.every((g) => g.game.scheduledStart!.getTime() === x.clock.now + LATE_START_LEAD_MS)).toBe(true);
+    expect(r2.every((g) => g.game.status === 'scheduled')).toBe(true);
+
+    // Round 2 runs into the knockout's slot: no knockout game exists until it's over,
+    // and then the first one waits out the full break.
+    x.clock.now += LATE_START_LEAD_MS;
+    await x.runner.tick();
+    x.clock.now = (await x.sessionStart('knockout', 1)) + 2 * MIN;
+    await x.runner.tick();
+    expect((await x.tGames()).filter((g) => g.round.type === 'knockout')).toHaveLength(0);
+    expect(await x.status()).toBe('league');
+    await x.resignAll();
+    await x.runner.tick();
+    expect(await x.status()).toBe('knockout');
+    const ko = (await x.tGames()).filter((g) => g.round.type === 'knockout');
+    expect(ko).toHaveLength(2);
+    expect(ko.every((g) => g.game.scheduledStart!.getTime() === x.clock.now + KNOCKOUT_BREAK_MS)).toBe(true);
+
+    // Play it out.
+    for (let step = 0; step < 40 && (await x.status()) !== 'completed'; step++) {
+      const scheduled = (await x.tGames()).filter((g) => g.game.status === 'scheduled');
+      if (scheduled.length) x.clock.now = Math.max(x.clock.now, Math.min(...scheduled.map((g) => g.game.scheduledStart!.getTime())));
+      await x.runner.tick();
+      x.clock.now += MIN;
+      await x.resignAll();
+      await x.runner.tick();
+    }
+    expect(await x.status()).toBe('completed');
+    checkTimeline(await x.tGames());
+    x.hub.close();
+  }, 60_000);
+
+  it('a player still in another tournament game is not started twice', async () => {
+    const a = await setup('busyA');
+    const b = await setup('busyB', 3);
+    // Put player 0 of A into B as well, then line both first rounds up at the same moment.
+    await db.insert(schema.registrations).values({ tournamentId: b.t.id, playerId: a.players[0].id, status: 'registered' }).onConflictDoNothing();
+    const ida = a.t.id;
+    const idb = b.t.id;
+    a.clock.now = a.start - 30 * MIN;
+    await a.runner.tick();
+    b.clock.now = b.start - 30 * MIN;
+    await b.runner.tick();
+    const g0 = (await b.tGames()).find((g) => g.game.whitePlayerId === a.players[0].id || g.game.blackPlayerId === a.players[0].id);
+    expect(g0).toBeDefined();
+    const aGame = (await a.tGames()).find((g) => g.game.whitePlayerId === a.players[0].id || g.game.blackPlayerId === a.players[0].id)!;
+    // Both games due now. A's runner starts A's game; B's must then wait for it.
+    a.clock.now = a.start;
+    await a.runner.tick();
+    await db.update(schema.games).set({ scheduledStart: new Date(b.clock.now) }).where(eq(schema.games.id, g0!.game.id));
+    await b.runner.tick();
+    const [stillWaiting] = await db.select().from(schema.games).where(eq(schema.games.id, g0!.game.id));
+    expect(stillWaiting.status).toBe('scheduled');
+    await a.hub.resign(aGame.game.id, aGame.game.whitePlayerId);
+    await b.runner.tick();
+    const [started] = await db.select().from(schema.games).where(eq(schema.games.id, g0!.game.id));
+    expect(started.status).toBe('in_progress');
+    expect(ida).not.toBe(idb);
+    a.hub.close();
+    b.hub.close();
+  });
+
+  it('cancelling stops live games and calls off scheduled ones', async () => {
+    const x = await setup('cancel');
+    x.clock.now = x.start - 30 * MIN;
+    await x.runner.tick();
+    x.clock.now = x.start;
+    await x.runner.tick();
+    await cancelTournament(db, x.admin.id, x.t.id, '');
+    await x.runner.tick();
+    const gs = await x.tGames();
+    expect(gs.length).toBeGreaterThan(0);
+    expect(gs.every((g) => g.game.status === 'aborted')).toBe(true);
+    x.hub.close();
+  });
+
+  it('ends the tournament when disqualifications leave fewer than two players', async () => {
+    const x = await setup('dq');
+    x.clock.now = x.start - 30 * MIN;
+    await x.runner.tick();
+    x.clock.now = x.start;
+    await x.runner.tick();
+    await x.resignAll();
+    await db.update(schema.registrations).set({ status: 'disqualified' })
+      .where(and(eq(schema.registrations.tournamentId, x.t.id), inArray(schema.registrations.playerId, x.players.slice(1).map((p) => p.id))));
+    await x.runner.tick();
+    expect(await x.status()).toBe('completed');
+    const held = await db.select().from(schema.reservations).where(eq(schema.reservations.tournamentId, x.t.id));
+    expect(held.every((r) => r.status === 'released')).toBe(true);
+    x.hub.close();
+  });
+
+  it('a knockout match with an aborted game waits for an admin result, then carries on', async () => {
+    const x = await setup('settle');
+    const step = async () => {
+      const scheduled = (await x.tGames()).filter((g) => g.game.status === 'scheduled');
+      if (scheduled.length) x.clock.now = Math.max(x.clock.now, Math.min(...scheduled.map((g) => g.game.scheduledStart!.getTime())));
+      await x.runner.tick();
+    };
+    x.clock.now = x.start - 30 * MIN;
+    await x.runner.tick();
+    for (let i = 0; i < 10 && (await x.status()) !== 'knockout'; i++) {
+      await step();
+      x.clock.now += MIN;
+      await x.resignAll();
+      await x.runner.tick();
+    }
+    expect(await x.status()).toBe('knockout');
+    await step();
+    const [first] = (await x.tGames()).filter((g) => g.round.type === 'knockout' && g.game.status === 'in_progress');
+    // Both players vanish: the game is aborted with no result.
+    await x.hub.abort(first.game.id);
+    await x.runner.tick();
+    expect((await x.tGames()).filter((g) => g.game.pairingId === first.game.pairingId)).toHaveLength(1);
+    expect((await abortedTournamentGames(db)).map((g) => g.id)).toContain(first.game.id);
+    await settleAbortedGame(db, first.game.id, '1-0');
+    await expect(settleAbortedGame(db, first.game.id, '1-0')).rejects.toMatchObject({ status: 409 });
+    await x.runner.tick();
+    const next = (await x.tGames()).filter((g) => g.game.pairingId === first.game.pairingId);
+    expect(next).toHaveLength(2);
+    expect(next[1].game.gameNumber).toBe(2);
+    x.hub.close();
   });
 });

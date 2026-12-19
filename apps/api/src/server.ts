@@ -47,6 +47,7 @@ const chat = new GameChat(db);
 const reviewer = env.REVIEW_DEPTH > 0 ? new GameReviewer(db, { engine: () => new StockfishEngine(), depth: env.REVIEW_DEPTH }) : undefined;
 
 const app = createApp({
+  devTools: env.DEV_AUTH,
   reviewer,
   chat,
   admins,

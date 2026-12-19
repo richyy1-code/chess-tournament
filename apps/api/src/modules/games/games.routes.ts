@@ -1,12 +1,11 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { RULES } from '@ct/shared-types';
 import type { Db } from '@ct/database';
 import { DomainError } from '../../lib/errors.ts';
 import { audit } from '../audit/audit.ts';
 import { GameError, type GameHub } from './hub.ts';
 import type { GameChat } from '../chat/chat.service.ts';
-import { createGame, gamesForPlayer, liveGames, usersByName } from './games.repo.ts';
+import { abortedTournamentGames, createGame, gamesForPlayer, liveGames, settleAbortedGame, usersByName } from './games.repo.ts';
 
 const toDomain = (e: unknown) => {
   if (e instanceof GameError) {
@@ -54,37 +53,56 @@ export function myGamesRoute(db: Db) {
   });
 }
 
-const testGame = z.object({
-  white: z.string().min(1),
-  black: z.string().min(1),
-  /** Minutes per side; defaults to the standard 15+0. */
-  minutes: z.number().min(1).max(60).optional(),
-  reason: z.string().trim().min(3).max(500),
-}).strict();
+const settle = z.object({ result: z.enum(['1-0', '0-1', '1/2-1/2']) }).strict();
 
 /**
- * Admin: start a friendly game between two users right away. Useful for
- * testing play before the scheduler (milestone 6) starts tournament games.
+ * Admin: tournament games that ended with no result because both players
+ * left (spec §4D), and settling them. A knockout match waits until its
+ * aborted game is settled; the runner carries on at once afterwards.
  */
-export function adminGamesRouter(db: Db, hub: GameHub): Router {
+export function adminGamesRouter(db: Db, onChange?: () => void): Router {
   const r = Router();
-  r.post('/', async (req, res, next) => {
+  r.get('/unsettled', async (_req, res) => {
+    res.json(await abortedTournamentGames(db));
+  });
+  r.post('/:id/result', async (req, res, next) => {
     try {
-      const body = testGame.safeParse(req.body);
+      const id = z.uuid().safeParse(req.params.id);
+      if (!id.success) throw new DomainError(404, 'not_found', 'Game not found');
+      const body = settle.safeParse(req.body);
       if (!body.success) throw new DomainError(400, 'invalid', 'Invalid request', body.error.issues);
-      const { white, black, minutes, reason } = body.data;
-      if (white === black) throw new DomainError(400, 'invalid', 'Pick two different players');
-      const found = await usersByName(db, [white, black]);
-      const w = found.find((u) => u.username === white);
-      const b = found.find((u) => u.username === black);
-      if (!w || !b) throw new DomainError(404, 'user_not_found', 'Both players need an account (they must have signed in once)');
-      const secs = minutes ? Math.round(minutes * 60) : RULES.standard.white;
-      const game = await createGame(db, { whitePlayerId: w.id, blackPlayerId: b.id, kind: 'friendly', timeControl: { white: secs, black: secs, increment: 0 } });
-      await audit(db, req.user!.id, 'game.create_friendly', reason, { gameId: game.id, white, black, secs });
-      res.status(201).json(await hub.start(game.id));
+      const game = await settleAbortedGame(db, id.data, body.data.result);
+      await audit(db, req.user!.id, 'game.settle', '', { gameId: game.id, result: body.data.result });
+      onChange?.();
+      res.json(game);
     } catch (e) {
       next(toDomain(e));
     }
   });
   return r;
+}
+
+const devGame = z.object({ white: z.string().min(1), black: z.string().min(1), minutes: z.number().min(1).max(60).optional() }).strict();
+
+/**
+ * Development only, mounted when DEV_AUTH is on (never in production):
+ * start a friendly game between two users so browser tests can play.
+ */
+export function devGamesRouter(db: Db, hub: GameHub): Router {
+  return Router().post('/', async (req, res, next) => {
+    try {
+      const body = devGame.safeParse(req.body);
+      if (!body.success) throw new DomainError(400, 'invalid', 'Invalid request', body.error.issues);
+      const { white, black, minutes = 15 } = body.data;
+      const found = await usersByName(db, [white, black]);
+      const w = found.find((u) => u.username === white);
+      const b = found.find((u) => u.username === black);
+      if (!w || !b || white === black) throw new DomainError(404, 'user_not_found', 'Two different signed-in users are needed');
+      const secs = Math.round(minutes * 60);
+      const game = await createGame(db, { whitePlayerId: w.id, blackPlayerId: b.id, kind: 'friendly', timeControl: { white: secs, black: secs, increment: 0 } });
+      res.status(201).json(await hub.start(game.id));
+    } catch (e) {
+      next(toDomain(e));
+    }
+  });
 }

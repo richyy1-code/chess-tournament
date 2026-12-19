@@ -44,7 +44,7 @@ export function playerTournamentsRouter(db: Db, signedIn: RequestHandler): Route
 }
 
 /** Admin management. Mount behind requireUser + requireAdmin. */
-export function adminTournamentsRouter(db: Db): Router {
+export function adminTournamentsRouter(db: Db, onChange?: () => void): Router {
   const r = Router();
   r.get('/', async (_req, res) => {
     res.json(await svc.listTournaments(db, { includeDrafts: true }));
@@ -58,7 +58,8 @@ export function adminTournamentsRouter(db: Db): Router {
   const action = (fn: (db: Db, adminId: string, id: string, reason: string) => Promise<unknown>) =>
     (async (req, res) => {
       const { reason } = parse(adminActionSchema, req.body);
-      res.json(await fn(db, req.user!.id, tid(req.params.id), reason));
+      res.json(await fn(db, req.user!.id, tid(req.params.id), reason ?? ''));
+      onChange?.();
     }) satisfies RequestHandler;
   r.post('/:id/open', action(svc.openRegistration));
   r.post('/:id/close', action(svc.closeRegistration));

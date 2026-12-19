@@ -32,9 +32,17 @@ export function buildRecords(players: Player[], games: LeagueGame[]): Map<Player
       colors: '', hadBye: false, buchholz: 0, sonnebornBerger: 0,
     });
   }
+  // A player who left (withdrew or was disqualified) still appears in past
+  // games: their results stand for their opponents, and their score counts
+  // toward opponents' tiebreaks, but they're left out of the table and pairings.
+  const gone = new Set<PlayerId>();
   const get = (id: PlayerId) => {
-    const r = recs.get(id);
-    if (!r) throw new Error(`Unknown player ${id}`);
+    let r = recs.get(id);
+    if (!r) {
+      r = { id, seed: Number.MAX_SAFE_INTEGER, points: 0, wins: 0, gamesPlayed: 0, opponents: [], colors: '', hadBye: false, buchholz: 0, sonnebornBerger: 0 };
+      recs.set(id, r);
+      gone.add(id);
+    }
     return r;
   };
   const ordered = [...games].sort((a, b) => a.round - b.round);
@@ -72,6 +80,7 @@ export function buildRecords(players: Player[], games: LeagueGame[]): Map<Player
     w.sonnebornBerger += pts.white * b.points;
     b.sonnebornBerger += pts.black * w.points;
   }
+  for (const id of gone) recs.delete(id);
   return recs;
 }
 
