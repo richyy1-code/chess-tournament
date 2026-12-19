@@ -1,6 +1,12 @@
-# Render Blueprint (spec v1.0 §6). In Render: New > Blueprint > pick this repo.
-# After the first deploy, set CORS_ORIGIN on chess-api to the chess-web URL
-# and VITE_API_URL on chess-web to the chess-api URL, then redeploy both.
+# Render Blueprint, free plan. In Render: New > Blueprint > pick this repo.
+# The website stays on GitHub Pages; Render runs only the API and its database.
+#
+# Free-plan limits (render.com/docs/free): the API sleeps after 15 minutes with no
+# traffic, so the tournament runner pauses too; the free database is deleted after
+# 30 days. Move chess-api and chess-db to paid plans before real tournaments.
+#
+# Background workers aren't free; apps/workers only sends a heartbeat so far, and
+# Redis isn't needed yet. Add them back when the workers do real jobs.
 services:
   - type: web
     name: chess-api
@@ -18,54 +24,15 @@ services:
         fromDatabase:
           name: chess-db
           property: connectionString
-      - key: REDIS_URL
-        fromService:
-          type: keyvalue
-          name: chess-redis
-          property: connectionString
+      # The GitHub Pages site. Add more origins comma-separated (e.g. a custom domain).
       - key: CORS_ORIGIN
-        sync: false
+        value: https://richyy1-code.github.io
+      # Set in the Render dashboard (Clerk > API keys). Never commit it.
       - key: CLERK_SECRET_KEY
         sync: false
+      # Publishable keys are public.
       - key: CLERK_PUBLISHABLE_KEY
-        sync: false
-
-  - type: worker
-    name: chess-workers
-    runtime: node
-    plan: starter
-    buildCommand: npm ci && npm run build -w @ct/workers
-    startCommand: npm run start -w @ct/workers
-    envVars:
-      - key: NODE_VERSION
-        value: "22"
-      - key: REDIS_URL
-        fromService:
-          type: keyvalue
-          name: chess-redis
-          property: connectionString
-
-  - type: web
-    name: chess-web
-    runtime: static
-    buildCommand: npm ci && npm run build -w @ct/web
-    staticPublishPath: apps/web/dist
-    routes:
-      - type: rewrite
-        source: /*
-        destination: /index.html
-    envVars:
-      - key: NODE_VERSION
-        value: "22"
-      - key: VITE_API_URL
-        sync: false
-      - key: VITE_CLERK_PUBLISHABLE_KEY
-        sync: false
-
-  - type: keyvalue
-    name: chess-redis
-    plan: free
-    ipAllowList: []
+        value: pk_test_Zmlyc3QtbmFyd2hhbC02MTkxLmNsZXJrLmFjY291bnRzLmRldiQ
 
 databases:
   - name: chess-db

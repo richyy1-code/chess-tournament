@@ -1,0 +1,20 @@
+name: Keep API awake
+
+# Render's free web services sleep after 15 minutes without traffic, which would
+# pause the tournament runner. Ping the health check every 10 minutes.
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    if: ${{ vars.VITE_API_URL != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - run: curl -fsS --retry 3 --retry-delay 20 --max-time 90 "$API_URL/api/health"
+        env:
+          API_URL: ${{ vars.VITE_API_URL }}

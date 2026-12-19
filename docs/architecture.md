@@ -61,4 +61,4 @@ TypeScript everywhere. React + Vite + Tailwind, Node + Express + Socket.IO, Post
 
 ## Deployment
 
-`render.yaml` defines the API, worker, static web app, Postgres and Redis (Key Value). CI (`.github/workflows/ci.yml`) typechecks, migrates a fresh Postgres, tests and builds every PR.
+`render.yaml` defines the API and Postgres on Render's free plan; the web app is served by GitHub Pages and calls the API at the `VITE_API_URL` repository variable. A scheduled workflow keeps the free API awake. Workers and Redis come back when the workers do real jobs. CI (`.github/workflows/ci.yml`) typechecks, migrates a fresh Postgres, tests and builds every PR.
