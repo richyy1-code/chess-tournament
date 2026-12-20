@@ -11,6 +11,7 @@ import { btn, btnPrimary, input } from '../../components/ui.ts';
 import { SwapIcon, usePulse, useRubberBand } from '../../components/motion.tsx';
 import { useSession } from '../authentication/auth.tsx';
 import { Board } from './Board.tsx';
+import { Material, materialBalance } from './Material.tsx';
 
 /** Labels in order from best to worst. `explain` is shown under the move. */
 const KIND: Record<MoveKind, { glyph: string; label: string; tone: string; dot: string; explain: string }> = {
@@ -176,7 +177,11 @@ export function ReviewPage() {
           >
             <div className="absolute inset-x-0 bottom-0 bg-zinc-100 transition-[height] duration-500 ease-(--ease-out-expo)" style={{ height: `${moves ? whiteShare : 50}%` }} />
           </div>
-          <div className="min-w-0 flex-1"><Board config={config} /></div>
+          <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+            <Material balance={materialBalance(fens[cursor]?.fen ?? view.startingFen)} side={flip ? 'white' : 'black'} className="px-1" />
+            <Board config={config} />
+            <Material balance={materialBalance(fens[cursor]?.fen ?? view.startingFen)} side={flip ? 'black' : 'white'} className="px-1" />
+          </div>
         </div>
         <div className="grid grid-cols-4 gap-2">
           <button className={btn} aria-label="First position" onClick={() => go(0)} disabled={cursor === 0}><ChevronFirst className="size-5" /></button>
