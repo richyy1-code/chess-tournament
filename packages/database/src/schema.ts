@@ -224,7 +224,7 @@ export const gameReviews = pgTable('game_reviews', {
   /** Positions analysed so far, for a progress bar. */
   progress: integer('progress').notNull().default(0),
   /** One { best, bestSan, score } per position (score for the side to move). */
-  evals: jsonb('evals').$type<{ best: string; bestSan: string | null; score: number }[]>(),
+  evals: jsonb('evals').$type<{ best: string; bestSan: string | null; score: number; second?: { move: string; score: number } | null }[]>(),
   requestedBy: uuid('requested_by').references(() => users.id),
   createdAt: createdAt(),
   updatedAt: ts('updated_at').notNull().defaultNow(),

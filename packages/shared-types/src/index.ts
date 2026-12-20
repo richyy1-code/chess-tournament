@@ -185,7 +185,7 @@ export interface ClientToServerEvents {
 
 // ---------- game review ----------
 
-export type MoveKind = 'best' | 'good' | 'inaccuracy' | 'mistake' | 'blunder';
+export type MoveKind = 'brilliant' | 'great' | 'best' | 'excellent' | 'good' | 'inaccuracy' | 'mistake' | 'miss' | 'blunder';
 
 export interface ReviewedMove {
   ply: number;
@@ -207,6 +207,7 @@ export interface SideReview {
   inaccuracies: number;
   mistakes: number;
   blunders: number;
+  counts: Record<MoveKind, number>;
 }
 
 /** GET /api/games/:id/review */

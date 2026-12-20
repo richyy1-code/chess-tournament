@@ -12,13 +12,19 @@ import { SwapIcon, usePulse, useRubberBand } from '../../components/motion.tsx';
 import { useSession } from '../authentication/auth.tsx';
 import { Board } from './Board.tsx';
 
-const KIND: Record<MoveKind, { glyph: string; label: string; tone: string; dot: string }> = {
-  best: { glyph: '★', label: 'Best move', tone: 'text-emerald-700', dot: '#34d399' },
-  good: { glyph: '', label: 'Good move', tone: 'text-ink-soft', dot: '#a1a1aa' },
-  inaccuracy: { glyph: '?!', label: 'Inaccuracy', tone: 'text-sky-700', dot: '#7dd3fc' },
-  mistake: { glyph: '?', label: 'Mistake', tone: 'text-amber-700', dot: '#fcd34d' },
-  blunder: { glyph: '??', label: 'Blunder', tone: 'text-rose-700', dot: '#fb7185' },
+/** Labels in order from best to worst. `explain` is shown under the move. */
+const KIND: Record<MoveKind, { glyph: string; label: string; tone: string; dot: string; explain: string }> = {
+  brilliant: { glyph: '!!', label: 'Brilliant', tone: 'text-teal-700', dot: '#2dd4bf', explain: 'A sound sacrifice: it gives up material and is still one of the best moves.' },
+  great: { glyph: '!', label: 'Great move', tone: 'text-blue-700', dot: '#60a5fa', explain: 'The only good move here. Everything else was clearly worse.' },
+  best: { glyph: '★', label: 'Best move', tone: 'text-emerald-700', dot: '#34d399', explain: "The engine's top choice." },
+  excellent: { glyph: '', label: 'Excellent', tone: 'text-emerald-700', dot: '#6ee7b7', explain: 'Almost as good as the best move.' },
+  good: { glyph: '', label: 'Good move', tone: 'text-ink-soft', dot: '#a1a1aa', explain: 'A reasonable move that gives up a little.' },
+  inaccuracy: { glyph: '?!', label: 'Inaccuracy', tone: 'text-sky-700', dot: '#7dd3fc', explain: 'A better move was available.' },
+  mistake: { glyph: '?', label: 'Mistake', tone: 'text-amber-700', dot: '#fcd34d', explain: 'This noticeably worsened the position.' },
+  miss: { glyph: '✕', label: 'Miss', tone: 'text-orange-700', dot: '#fdba74', explain: "The opponent had just made an error, and this didn't take advantage of it." },
+  blunder: { glyph: '??', label: 'Blunder', tone: 'text-rose-700', dot: '#fb7185', explain: 'A serious error that throws away a large part of the position.' },
 };
+const GOOD_KINDS: MoveKind[] = ['brilliant', 'great', 'best', 'excellent'];
 
 /** "+1.2", "−0.4", "M3" (mate in 3), "#" (checkmate on the board). White's point of view. */
 export function formatEval(cp: number) {
@@ -126,7 +132,7 @@ export function ReviewPage() {
     if (!view || !at) return {};
     const lastUci = view.moves[cursor - 1];
     const shapes: DrawShape[] = [];
-    if (arrows && last && last.kind !== 'best' && last.best) {
+    if (arrows && last && !GOOD_KINDS.includes(last.kind) && last.best) {
       // What should have been played instead of the last move.
       shapes.push({ orig: last.best.slice(0, 2) as Key, dest: last.best.slice(2, 4) as Key, brush: 'green' });
     }
@@ -193,9 +199,10 @@ export function ReviewPage() {
                     <span className={`ml-1 ${KIND[last.kind].tone}`}>{KIND[last.kind].glyph}</span>
                     <span className="ml-2 font-mono text-sm text-muted">{formatEval(last.after)}</span>
                   </p>
-                  <p className={`mt-1 text-sm ${KIND[last.kind].tone}`}>
-                    {KIND[last.kind].label}.
-                    {last.kind !== 'best' && last.bestSan && <span className="text-ink-soft"> Best was <b className="text-emerald-700">{last.bestSan}</b>{last.kind !== 'good' && <> ({formatEval(last.before)})</>}.</span>}
+                  <p className={`mt-1 text-sm font-medium ${KIND[last.kind].tone}`}>{KIND[last.kind].label}</p>
+                  <p className="mt-0.5 text-sm text-ink-soft">
+                    {KIND[last.kind].explain}
+                    {!['brilliant', 'great', 'best'].includes(last.kind) && last.bestSan && <> Best was <b className="text-emerald-700">{last.bestSan}</b> ({formatEval(last.before)}).</>}
                   </p>
                 </>
               ) : (
@@ -249,9 +256,15 @@ function Summary({ review, view }: { review: GameReview; view: GameView }) {
             <p className="mt-1 text-3xl font-semibold tabular-nums">{Math.round(r.accuracy)}<span className="text-base text-muted">%</span></p>
             <p className="text-xs text-muted">accuracy</p>
             <ul className="mt-2 space-y-0.5 text-xs">
-              <li className="text-sky-700">{r.inaccuracies} inaccurac{r.inaccuracies === 1 ? 'y' : 'ies'}</li>
-              <li className="text-amber-700">{r.mistakes} mistake{r.mistakes === 1 ? '' : 's'}</li>
-              <li className="text-rose-700">{r.blunders} blunder{r.blunders === 1 ? '' : 's'}</li>
+              {(Object.keys(KIND) as MoveKind[]).map((k) => {
+                const n = r.counts?.[k] ?? 0;
+                return (
+                  <li key={k} className={`flex items-center justify-between gap-2 ${n ? KIND[k].tone : 'text-muted/60'}`}>
+                    <span className="flex items-center gap-1.5"><span className="size-2 rounded-full" style={{ background: KIND[k].dot }} aria-hidden />{KIND[k].label}</span>
+                    <span className="tabular-nums">{n}</span>
+                  </li>
+                );
+              })}
             </ul>
           </div>
         );
@@ -311,10 +324,23 @@ function NoteBox({ gameId, ply, initial, onSaved }: { gameId: string; ply: numbe
 }
 
 function MoveList({ san, moves, cursor, notes, onPick }: { san: string[]; moves: ReviewedMove[] | null; cursor: number; notes: Record<number, string>; onPick: (n: number) => void }) {
-  const ref = useRubberBand<HTMLDivElement>();
+  const rubber = useRubberBand<HTMLDivElement>();
+  const list = useRef<HTMLDivElement | null>(null);
+  const ref = useCallback((el: HTMLDivElement | null) => {
+    list.current = el;
+    rubber(el);
+  }, [rubber]);
   const active = useRef<HTMLButtonElement | null>(null);
+  // Keep the current move in view by scrolling the list only. (scrollIntoView
+  // would also scroll the page, which made the board jump on every step.)
   useEffect(() => {
-    active.current?.scrollIntoView({ block: 'nearest' });
+    const box = list.current;
+    const el = active.current;
+    if (!box || !el) return;
+    const b = box.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
+    if (r.top < b.top) box.scrollTop -= b.top - r.top + 4;
+    else if (r.bottom > b.bottom) box.scrollTop += r.bottom - b.bottom + 4;
   }, [cursor]);
   const cell = (i: number) => {
     if (i >= san.length) return <span />;
@@ -328,7 +354,7 @@ function MoveList({ san, moves, cursor, notes, onPick }: { san: string[]; moves:
         className={`flex items-center gap-1 rounded-lg px-2 py-1 text-left font-mono text-sm transition hover:bg-ink/[0.06] ${ply === cursor ? 'bg-accent/10 text-ink ring-1 ring-accent/40' : ''}`}
       >
         {san[i]}
-        {m && <span className={KIND[m.kind].tone}>{m.kind === 'best' ? '' : KIND[m.kind].glyph}</span>}
+        {m && <span className={KIND[m.kind].tone} title={KIND[m.kind].label}>{m.kind === 'best' ? '' : KIND[m.kind].glyph}</span>}
         {notes[ply] && <span className="ml-auto size-1.5 rounded-full bg-accent" title="You have a note here" />}
       </button>
     );
@@ -374,7 +400,7 @@ function EvalGraph({ moves, cursor, onPick }: { moves: ReviewedMove[]; cursor: n
       <path d={line} fill="none" stroke="var(--color-brass)" strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
       {pts[cursor] && <line x1={pts[cursor].x} x2={pts[cursor].x} y1={0} y2={H} stroke="var(--color-brass)" strokeWidth={2} vectorEffect="non-scaling-stroke" />}
       {moves.map((m, i) =>
-        m.kind === 'mistake' || m.kind === 'blunder' || m.kind === 'inaccuracy' ? (
+        m.kind === 'mistake' || m.kind === 'blunder' || m.kind === 'inaccuracy' || m.kind === 'miss' || m.kind === 'brilliant' || m.kind === 'great' ? (
           <circle key={i} cx={pts[i + 1].x} cy={pts[i + 1].y} r={m.kind === 'blunder' ? 4 : 3} fill={KIND[m.kind].dot} stroke="#0a0a16" strokeWidth={1} vectorEffect="non-scaling-stroke">
             <title>{`${moveLabel(m.ply)} ${m.san}: ${KIND[m.kind].label}`}</title>
           </circle>

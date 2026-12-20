@@ -57,3 +57,25 @@ describe('Game (server helpers)', () => {
     expect(g.ply).toBe(4);
   });
 });
+
+import { canStillMate, isSacrifice } from './material.ts';
+
+describe('material helpers', () => {
+  it('spots sacrifices but not fair trades', () => {
+    // Bxf7+ in the Italian: bishop for a pawn, defended by nothing → sacrifice.
+    expect(isSacrifice('r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 2 3', 'c4f7')).toBe(true);
+    // Nxe5 just wins a pawn: nothing can take the knight back.
+    expect(isSacrifice('rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 2', 'f3e5')).toBe(false);
+    // A quiet developing move is no sacrifice.
+    expect(isSacrifice('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', 'g1f3')).toBe(false);
+    // Pawn moves never count.
+    expect(isSacrifice('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', 'e2e4')).toBe(false);
+  });
+
+  it('knows when a side can no longer checkmate', () => {
+    expect(canStillMate('8/8/4k3/8/8/8/3QK3/8 w - - 0 1', 'white')).toBe(true);
+    expect(canStillMate('8/8/4k3/8/8/8/3QK3/8 w - - 0 1', 'black')).toBe(false); // lone king
+    expect(canStillMate('8/8/4k3/8/8/8/3NK3/8 w - - 0 1', 'white')).toBe(false); // K+N v K
+    expect(canStillMate('8/8/4k3/4p3/8/8/3NK3/8 w - - 0 1', 'white')).toBe(true); // K+N v K+P can still mate
+  });
+});

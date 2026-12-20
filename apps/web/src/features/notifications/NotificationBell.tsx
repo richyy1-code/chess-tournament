@@ -7,6 +7,11 @@ import { API_URL, api } from '../../lib/api.ts';
 import { useSession } from '../authentication/auth.tsx';
 import { useTimeFormat } from '../tournaments/time.ts';
 
+/** System alerts need the Notification API and a page the browser allows to use it. */
+function alertsSupported() {
+  return typeof window !== 'undefined' && 'Notification' in window && window.isSecureContext;
+}
+
 /** Header bell: unread count, a list, live updates, and optional desktop alerts. */
 export function NotificationBell() {
   const s = useSession();
@@ -15,7 +20,7 @@ export function NotificationBell() {
   const [items, setItems] = useState<AppNotification[]>([]);
   const [unread, setUnread] = useState(0);
   const [open, setOpen] = useState(false);
-  const [perm, setPerm] = useState(typeof Notification === 'undefined' ? 'denied' : Notification.permission);
+  const [perm, setPerm] = useState(alertsSupported() ? Notification.permission : 'denied');
   const box = useRef<HTMLDivElement>(null);
 
   const load = useCallback(() => {
@@ -38,12 +43,17 @@ export function NotificationBell() {
       setItems((cur) => [n, ...cur.filter((x) => x.id !== n.id)].slice(0, 40));
       setUnread((u) => u + 1);
       // A desktop alert when the tab isn't in front.
-      if (document.hidden && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-        const alert = new Notification('Chess Tournament', { body: n.message, tag: n.id });
-        alert.onclick = () => {
-          window.focus();
-          if (n.link) navigate(n.link);
-        };
+      if (document.hidden && alertsSupported() && Notification.permission === 'granted') {
+        try {
+          const alert = new Notification('Chess Tournament', { body: n.message, tag: n.id });
+          alert.onclick = () => {
+            alert.close();
+            window.focus();
+            if (n.link) navigate(n.link);
+          };
+        } catch {
+          // Some mobile browsers only allow alerts from an installed app; the bell still shows it.
+        }
       }
     });
     // Catch up after a reconnect.
@@ -56,12 +66,13 @@ export function NotificationBell() {
   // Close on outside click or Escape.
   useEffect(() => {
     if (!open) return;
-    const onDown = (e: MouseEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
+    // pointerdown covers mouse, touch and pen alike (touch taps don't reliably send mousedown first).
+    const onDown = (e: PointerEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
-    document.addEventListener('mousedown', onDown);
+    document.addEventListener('pointerdown', onDown);
     document.addEventListener('keydown', onKey);
     return () => {
-      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('pointerdown', onDown);
       document.removeEventListener('keydown', onKey);
     };
   }, [open]);
@@ -100,16 +111,17 @@ export function NotificationBell() {
         )}
       </button>
       {open && (
-        <div className="reveal absolute right-0 z-30 mt-2 w-[min(92vw,24rem)] overflow-hidden rounded-xl border border-line bg-surface shadow-[0_18px_40px_-18px_rgb(30_27_23/0.45)]">
+        // Phones: a full-width sheet under the header. Larger screens: a dropdown under the bell.
+        <div role="dialog" aria-label="Notifications" className="reveal fixed inset-x-2 top-[calc(env(safe-area-inset-top)+3.75rem)] z-30 overflow-hidden rounded-xl border border-line bg-surface shadow-[0_18px_40px_-18px_rgb(30_27_23/0.45)] sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-96">
           <div className="flex items-center justify-between border-b border-line px-4 py-2.5">
             <p className="font-display text-lg font-semibold">Notifications</p>
             <button onClick={readAll} disabled={!unread} className="text-xs font-medium text-accent hover:underline disabled:opacity-40 disabled:no-underline">Mark all read</button>
           </div>
-          <ul className="max-h-96 overflow-y-auto">
+          <ul className="max-h-[min(24rem,calc(100dvh-12rem))] overflow-y-auto overscroll-contain">
             {items.length === 0 && <li className="px-4 py-6 text-center text-sm text-muted">Nothing yet. We'll tell you when your games are scheduled.</li>}
             {items.map((n) => (
               <li key={n.id}>
-                <button onClick={() => openItem(n)} className={`flex w-full gap-3 px-4 py-3 text-left text-sm transition hover:bg-paper ${n.read ? 'text-ink-soft' : 'text-ink'}`}>
+                <button type="button" onClick={() => openItem(n)} className={`flex w-full touch-manipulation gap-3 px-4 py-3.5 text-left text-sm transition hover:bg-paper active:bg-paper ${n.read ? 'text-ink-soft' : 'text-ink'}`}>
                   <span className={`mt-1.5 size-2 shrink-0 rounded-full ${n.read ? 'bg-transparent' : 'bg-accent'}`} aria-hidden />
                   <span className="min-w-0">
                     <span className={n.read ? '' : 'font-medium'}>{n.message}</span>
@@ -119,12 +131,12 @@ export function NotificationBell() {
               </li>
             ))}
           </ul>
-          {perm === 'default' && (
+          {alertsSupported() && perm === 'default' && (
             <button
               onClick={() => void Notification.requestPermission().then(setPerm)}
               className="w-full border-t border-line px-4 py-2.5 text-left text-xs font-medium text-accent hover:bg-paper"
             >
-              Turn on desktop alerts for when a game is about to start
+              Turn on alerts for when a game is about to start
             </button>
           )}
         </div>
