@@ -208,6 +208,43 @@ export async function cancelTournament(db: Db, adminId: string, id: string, reas
   });
 }
 
+/** How soon a brought-forward round starts, so players can get to the board. */
+export const BRING_FORWARD_LEAD_MS = 5 * 60_000;
+
+/**
+ * Bring the rest of a running tournament forward: the next session starts
+ * five minutes from now, and every later session moves up by the same
+ * amount, so the gaps between them stay the same. Only allowed between
+ * games (nothing in play), and times only ever move earlier.
+ */
+export async function bringForward(db: Db, adminId: string, id: string, reason: string, now = Date.now()) {
+  return db.transaction(async (tx) => {
+    const t = await lockTournament(tx, id);
+    requireStatus(t, 'league', 'knockout');
+    const tournamentGames = tx.select({ id: games.id }).from(games)
+      .innerJoin(pairings, eq(pairings.id, games.pairingId))
+      .innerJoin(tournamentRounds, eq(tournamentRounds.id, pairings.roundId))
+      .where(eq(tournamentRounds.tournamentId, id));
+    const [{ live }] = await tx.select({ live: count() }).from(games)
+      .where(and(inArray(games.id, tournamentGames), eq(games.status, 'in_progress')));
+    if (live > 0) throw new DomainError(409, 'game_in_progress', 'Wait until the games being played have finished');
+    const target = now + BRING_FORWARD_LEAD_MS;
+    const [next] = await tx.select().from(sessions)
+      .where(and(eq(sessions.tournamentId, id), sql`${sessions.startsAt} > ${new Date(target).toISOString()}`))
+      .orderBy(asc(sessions.startsAt)).limit(1);
+    if (!next) throw new DomainError(409, 'nothing_to_move', 'The next game already starts within five minutes');
+    const shiftMs = next.startsAt.getTime() - target;
+    const shift = sql`make_interval(secs => ${shiftMs / 1000})`;
+    await tx.update(sessions).set({ startsAt: sql`${sessions.startsAt} - ${shift}`, endsAt: sql`${sessions.endsAt} - ${shift}` })
+      .where(and(eq(sessions.tournamentId, id), sql`${sessions.startsAt} >= ${next.startsAt.toISOString()}`));
+    await tx.update(games).set({ scheduledStart: sql`${games.scheduledStart} - ${shift}` })
+      .where(and(inArray(games.id, tournamentGames), eq(games.status, 'scheduled'), sql`${games.scheduledStart} >= ${next.startsAt.toISOString()}`));
+    const minutes = Math.round(shiftMs / 60_000);
+    await audit(tx, adminId, 'tournament.bring_forward', reason, { tournamentId: id, minutes, nextStartsAt: new Date(target).toISOString() });
+    return { minutes, nextStartsAt: new Date(target).toISOString() };
+  });
+}
+
 /**
  * Delete a tournament and everything in it (rounds, sessions, games,
  * registrations, fair-play reports). A running tournament must be
