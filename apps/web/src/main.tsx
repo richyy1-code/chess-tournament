@@ -6,9 +6,12 @@ import '@fontsource/ibm-plex-sans/500.css';
 import '@fontsource/ibm-plex-sans/600.css';
 import './index.css';
 import { App } from './App.tsx';
+import { registerServiceWorker } from './features/notifications/push.ts';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />
   </StrictMode>,
 );
+
+registerServiceWorker();

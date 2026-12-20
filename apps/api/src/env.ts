@@ -19,6 +19,15 @@ const schema = z.object({
   FAIR_PLAY_DEPTH: z.coerce.number().int().min(0).max(30).default(12),
   /** Stockfish depth for player game reviews (0 turns reviews off). */
   REVIEW_DEPTH: z.coerce.number().int().min(0).max(30).default(14),
+  /**
+   * Web Push keys, so notifications reach phones and computers even with the
+   * site closed. Generate once with `npx web-push generate-vapid-keys`.
+   * Without them, notifications stay in the site's bell.
+   */
+  VAPID_PUBLIC_KEY: optional(z.string().min(20)),
+  VAPID_PRIVATE_KEY: optional(z.string().min(20)),
+  /** Contact for push services, e.g. mailto:you@example.com or the site URL. */
+  VAPID_SUBJECT: z.string().default('https://richyy1-code.github.io/chess-tournament/'),
   /** Development only: accept "Bearer dev:<name>" instead of Clerk. */
   DEV_AUTH: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
 }).refine((e) => !(e.DEV_AUTH && e.NODE_ENV === 'production'), {

@@ -25,6 +25,7 @@ function resultText(v: GameView) {
   const how = v.termination ? ` ${TERMINATION[v.termination]}` : '';
   if (v.result === '1-0') return `${v.white.username} wins${how}.`;
   if (v.result === '0-1') return `${v.black.username} wins${how}.`;
+  if (v.termination === 'timeout') return 'Draw. Time ran out, but the other side had too little material to checkmate.';
   return `Draw${how}.`;
 }
 
@@ -73,7 +74,8 @@ export function GamePage() {
       viewOnly: !g.color || v.status !== 'in_progress',
       movable: {
         free: false,
-        color: myTurn ? g.color! : undefined,
+        // Your colour stays movable all game: on the opponent's turn a move becomes a premove.
+        color: g.color && v.status === 'in_progress' ? g.color : undefined,
         dests: myTurn ? (local.dests() as Map<Key, Key[]>) : new Map(),
         showDests: true,
         events: {
@@ -83,7 +85,9 @@ export function GamePage() {
           },
         },
       },
-      premovable: { enabled: false },
+      // A premove is queued on the opponent's turn and played the moment it's yours (if still legal).
+      // Right-click or tap an empty square to cancel it.
+      premovable: { enabled: true, showDests: true },
       highlight: { lastMove: true, check: true },
       animation: { enabled: true, duration: 150 },
     };

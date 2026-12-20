@@ -1,3 +1,4 @@
+import type { WebPush } from './modules/notifications/webpush.ts';
 import { apiLimits, type LimitOptions } from './lib/limits.ts';
 import { adminFairPlayRouter, myFairPlayRouter } from './modules/fairplay/fairplay.routes.ts';
 import express from 'express';
@@ -36,6 +37,8 @@ export interface AppDeps extends HealthDeps {
   onTournamentChange?: () => void;
   /** Development only (with DEV_AUTH): lets browser tests start a friendly game. */
   devTools?: boolean;
+  /** Web Push (when VAPID keys are set). */
+  push?: WebPush;
   /** Per-IP request limits (server.ts turns them on; tests that need them pass their own). */
   limits?: LimitOptions;
 }
@@ -62,6 +65,25 @@ export function createApp(deps: AppDeps) {
   app.use('/api/me/fair-play', signedIn, myFairPlayRouter(deps.db));
   app.get('/api/me/notifications', signedIn, async (req, res) => {
     res.json(await listNotifications(deps.db, req.user!.id));
+  });
+  // Push notifications to this device. The key is public; subscribing needs sign-in.
+  app.get('/api/push/key', (_req, res) => {
+    res.json({ publicKey: deps.push?.publicKey ?? null });
+  });
+  app.post('/api/me/push', signedIn, async (req, res, next) => {
+    if (!deps.push) return next(new DomainError(503, 'push_unavailable', 'Device notifications are not set up on the server'));
+    try {
+      await deps.push.subscribe(req.user!.id, req.body);
+      res.status(204).end();
+    } catch (e) {
+      next(e instanceof z.ZodError ? new DomainError(400, 'invalid', 'Invalid subscription') : e);
+    }
+  });
+  app.delete('/api/me/push', signedIn, async (req, res, next) => {
+    const body = z.object({ endpoint: z.string().max(1000) }).safeParse(req.body ?? {});
+    if (!body.success) return next(new DomainError(400, 'invalid', 'Invalid request'));
+    await deps.push?.unsubscribe(req.user!.id, body.data.endpoint);
+    res.status(204).end();
   });
   app.post('/api/me/notifications/read', signedIn, async (req, res, next) => {
     const ids = z.object({ ids: z.array(z.uuid()).max(100).optional() }).safeParse(req.body ?? {});

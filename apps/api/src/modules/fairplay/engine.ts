@@ -8,10 +8,12 @@ export interface Evaluation {
   best: string;
   /** Centipawns from the side to move's point of view. */
   score: number;
+  /** With `lines: 2`: the second-best move and its score (null if there was only one legal move). */
+  second?: { move: string; score: number } | null;
 }
 
 export interface Engine {
-  evaluate(fen: string, depth: number): Promise<Evaluation>;
+  evaluate(fen: string, depth: number, opts?: { lines?: 1 | 2 }): Promise<Evaluation>;
   close(): void;
 }
 
@@ -24,6 +26,7 @@ export class StockfishEngine implements Engine {
   private lines: ((line: string) => void)[] = [];
   private queue: Promise<unknown> = Promise.resolve();
   private ready: Promise<void>;
+  private multiPv = 1;
 
   constructor() {
     const require = createRequire(import.meta.url);
@@ -48,16 +51,30 @@ export class StockfishEngine implements Engine {
     });
   }
 
-  evaluate(fen: string, depth: number): Promise<Evaluation> {
+  evaluate(fen: string, depth: number, opts: { lines?: 1 | 2 } = {}): Promise<Evaluation> {
+    const lines = opts.lines ?? 1;
     const run = this.queue.then(async () => {
       await this.ready;
+      if (lines !== this.multiPv) {
+        this.proc.stdin.write(`setoption name MultiPV value ${lines}\n`);
+        await this.until('readyok', 'isready');
+        this.multiPv = lines;
+      }
       this.proc.stdin.write(`position fen ${fen}\n`);
-      let score = 0;
+      // Latest score and first move per line (MultiPV 1 and 2).
+      const pv: Record<number, { score: number; move: string }> = {};
       const done = await this.until('bestmove', `go depth ${depth}`, (l) => {
+        if (!l.startsWith('info') || l.includes(' bound')) return;
         const m = / score (cp|mate) (-?\d+)/.exec(l);
-        if (l.startsWith('info') && m && !l.includes(' bound')) score = scoreFromUci(m[1] as 'cp' | 'mate', Number(m[2]));
+        if (!m) return;
+        const n = Number(/ multipv (\d+)/.exec(l)?.[1] ?? 1);
+        const move = / pv (\S+)/.exec(l)?.[1] ?? '';
+        pv[n] = { score: scoreFromUci(m[1] as 'cp' | 'mate', Number(m[2])), move };
       });
-      return { best: done.split(' ')[1], score };
+      const best = done.split(' ')[1];
+      const score = pv[1]?.score ?? 0;
+      if (lines === 1) return { best, score };
+      return { best, score, second: pv[2] && pv[2].move && pv[2].move !== best ? pv[2] : null };
     });
     this.queue = run.catch(() => undefined);
     return run;

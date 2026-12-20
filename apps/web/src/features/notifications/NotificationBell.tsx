@@ -3,7 +3,8 @@ import { useNavigate } from 'react-router';
 import { io, type Socket } from 'socket.io-client';
 import { Bell, BellRing } from 'lucide-react';
 import type { AppNotification, ClientToServerEvents, ServerToClientEvents } from '@ct/shared-types';
-import { API_URL, api } from '../../lib/api.ts';
+import { API_URL, api, errorText } from '../../lib/api.ts';
+import { disablePush, enablePush, pushState, syncPush, type PushState } from './push.ts';
 import { useSession } from '../authentication/auth.tsx';
 import { useTimeFormat } from '../tournaments/time.ts';
 
@@ -15,7 +16,8 @@ export function NotificationBell() {
   const [items, setItems] = useState<AppNotification[]>([]);
   const [unread, setUnread] = useState(0);
   const [open, setOpen] = useState(false);
-  const [perm, setPerm] = useState(typeof Notification === 'undefined' ? 'denied' : Notification.permission);
+  const [device, setDevice] = useState<PushState>('unsupported');
+  const [deviceMsg, setDeviceMsg] = useState<string | null>(null);
   const box = useRef<HTMLDivElement>(null);
 
   const load = useCallback(() => {
@@ -37,14 +39,6 @@ export function NotificationBell() {
     sock.on('notify', (n) => {
       setItems((cur) => [n, ...cur.filter((x) => x.id !== n.id)].slice(0, 40));
       setUnread((u) => u + 1);
-      // A desktop alert when the tab isn't in front.
-      if (document.hidden && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-        const alert = new Notification('Chess Tournament', { body: n.message, tag: n.id });
-        alert.onclick = () => {
-          window.focus();
-          if (n.link) navigate(n.link);
-        };
-      }
     });
     // Catch up after a reconnect.
     sock.on('connect', load);
@@ -53,15 +47,46 @@ export function NotificationBell() {
     };
   }, [s.signedIn, s.token, load, navigate]);
 
+  // Device notifications: current state, keep the server's link to this device fresh,
+  // and open pages the service worker asks for (a tapped notification).
+  useEffect(() => {
+    if (!s.signedIn) return;
+    void pushState().then(setDevice);
+    void syncPush(s.token);
+    const onMsg = (e: MessageEvent) => {
+      if (e.data?.type === 'open' && typeof e.data.url === 'string') {
+        const path = new URL(e.data.url).pathname.replace(import.meta.env.BASE_URL.replace(/\/$/, ''), '') || '/';
+        navigate(path);
+      }
+    };
+    navigator.serviceWorker?.addEventListener('message', onMsg);
+    return () => navigator.serviceWorker?.removeEventListener('message', onMsg);
+  }, [s.signedIn, s.token, navigate]);
+
+  const toggleDevice = async () => {
+    setDeviceMsg(null);
+    try {
+      if (device === 'on') setDevice(await disablePush(s.token));
+      else {
+        const r = await enablePush(s.token);
+        if (r === 'on' || r === 'off' || r === 'denied') setDevice(r);
+        else setDeviceMsg(r);
+      }
+    } catch (e) {
+      setDeviceMsg(errorText(e));
+    }
+  };
+
   // Close on outside click or Escape.
   useEffect(() => {
     if (!open) return;
-    const onDown = (e: MouseEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
+    // pointerdown covers mouse, touch and pen alike (touch taps don't reliably send mousedown first).
+    const onDown = (e: PointerEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
-    document.addEventListener('mousedown', onDown);
+    document.addEventListener('pointerdown', onDown);
     document.addEventListener('keydown', onKey);
     return () => {
-      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('pointerdown', onDown);
       document.removeEventListener('keydown', onKey);
     };
   }, [open]);
@@ -100,16 +125,17 @@ export function NotificationBell() {
         )}
       </button>
       {open && (
-        <div className="reveal absolute right-0 z-30 mt-2 w-[min(92vw,24rem)] overflow-hidden rounded-xl border border-line bg-surface shadow-[0_18px_40px_-18px_rgb(30_27_23/0.45)]">
+        // Phones: a full-width sheet under the header. Larger screens: a dropdown under the bell.
+        <div role="dialog" aria-label="Notifications" className="reveal fixed inset-x-2 top-[calc(env(safe-area-inset-top)+3.75rem)] z-30 overflow-hidden rounded-xl border border-line bg-surface shadow-[0_18px_40px_-18px_rgb(30_27_23/0.45)] sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-96">
           <div className="flex items-center justify-between border-b border-line px-4 py-2.5">
             <p className="font-display text-lg font-semibold">Notifications</p>
             <button onClick={readAll} disabled={!unread} className="text-xs font-medium text-accent hover:underline disabled:opacity-40 disabled:no-underline">Mark all read</button>
           </div>
-          <ul className="max-h-96 overflow-y-auto">
+          <ul className="max-h-[min(24rem,calc(100dvh-12rem))] overflow-y-auto overscroll-contain">
             {items.length === 0 && <li className="px-4 py-6 text-center text-sm text-muted">Nothing yet. We'll tell you when your games are scheduled.</li>}
             {items.map((n) => (
               <li key={n.id}>
-                <button onClick={() => openItem(n)} className={`flex w-full gap-3 px-4 py-3 text-left text-sm transition hover:bg-paper ${n.read ? 'text-ink-soft' : 'text-ink'}`}>
+                <button type="button" onClick={() => openItem(n)} className={`flex w-full touch-manipulation gap-3 px-4 py-3.5 text-left text-sm transition hover:bg-paper active:bg-paper ${n.read ? 'text-ink-soft' : 'text-ink'}`}>
                   <span className={`mt-1.5 size-2 shrink-0 rounded-full ${n.read ? 'bg-transparent' : 'bg-accent'}`} aria-hidden />
                   <span className="min-w-0">
                     <span className={n.read ? '' : 'font-medium'}>{n.message}</span>
@@ -119,16 +145,31 @@ export function NotificationBell() {
               </li>
             ))}
           </ul>
-          {perm === 'default' && (
-            <button
-              onClick={() => void Notification.requestPermission().then(setPerm)}
-              className="w-full border-t border-line px-4 py-2.5 text-left text-xs font-medium text-accent hover:bg-paper"
-            >
-              Turn on desktop alerts for when a game is about to start
-            </button>
-          )}
+          <DeviceRow state={device} message={deviceMsg} onToggle={() => void toggleDevice()} />
         </div>
       )}
+    </div>
+  );
+}
+
+/** The footer of the panel: turn notifications on this phone or computer on or off. */
+function DeviceRow({ state, message, onToggle }: { state: PushState; message: string | null; onToggle: () => void }) {
+  const text: Record<PushState, string> = {
+    on: 'Notifications are on for this device.',
+    off: 'Get notifications on this device, even when the site is closed.',
+    denied: 'Notifications are blocked for this site. Allow them in your browser or phone settings.',
+    'install-first': 'On iPhone and iPad: tap Share, then "Add to Home Screen", open the app from there and turn notifications on.',
+    unsupported: "This browser can't show notifications.",
+  };
+  return (
+    <div className="border-t border-line px-4 py-3 text-xs text-ink-soft">
+      <p>{text[state]}</p>
+      {(state === 'on' || state === 'off') && (
+        <button onClick={onToggle} className={`mt-2 h-9 rounded-lg px-3 text-xs font-semibold ${state === 'on' ? 'border border-line bg-surface text-ink' : 'bg-accent text-paper'}`}>
+          {state === 'on' ? 'Turn off on this device' : 'Turn on notifications'}
+        </button>
+      )}
+      {message && <p role="alert" className="mt-2 text-rose-700">{message}</p>}
     </div>
   );
 }

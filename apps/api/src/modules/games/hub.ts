@@ -1,7 +1,7 @@
 import { and, eq } from 'drizzle-orm';
 import { schema, type Db } from '@ct/database';
 import {
-  Game, flagged, msUntilFlag, remaining, startClock, stopClock, switchClock, type ClockState,
+  Game, canStillMate, flagged, msUntilFlag, remaining, startClock, stopClock, switchClock, type ClockState,
 } from '@ct/chess-engine';
 import { RULES, type Color, type GameResult, type GameTermination, type GameView } from '@ct/shared-types';
 import { loadGame, inProgressGameIds, type GameRow } from './games.repo.ts';
@@ -390,8 +390,11 @@ export class GameHub {
   }
 
   /** The server decides time-outs (spec §4A). */
+  /** Out of time: the opponent wins, unless they couldn't possibly checkmate (then it's a draw). */
   private finishOnTime(l: Live) {
-    return this.finish(l, l.clock.active === 'white' ? '0-1' : '1-0', 'timeout');
+    const winner: Color = l.clock.active === 'white' ? 'black' : 'white';
+    if (!canStillMate(l.chess.fen, winner)) return this.finish(l, '1/2-1/2', 'timeout');
+    return this.finish(l, winner === 'white' ? '1-0' : '0-1', 'timeout');
   }
 
   private async finish(l: Live, result: GameResult, termination: GameTermination, status: 'completed' | 'aborted' = 'completed') {

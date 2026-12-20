@@ -82,7 +82,11 @@ export function adminGamesRouter(db: Db, onChange?: () => void): Router {
   return r;
 }
 
-const devGame = z.object({ white: z.string().min(1), black: z.string().min(1), minutes: z.number().min(1).max(60).optional() }).strict();
+const devGame = z.object({
+  white: z.string().min(1), black: z.string().min(1), minutes: z.number().min(1).max(60).optional(),
+  /** Start the clocks this many ms from now instead of at once (tests a game starting with the page open). */
+  startInMs: z.int().min(0).max(60_000).optional(),
+}).strict();
 
 /**
  * Development only, mounted when DEV_AUTH is on (never in production):
@@ -93,13 +97,18 @@ export function devGamesRouter(db: Db, hub: GameHub): Router {
     try {
       const body = devGame.safeParse(req.body);
       if (!body.success) throw new DomainError(400, 'invalid', 'Invalid request', body.error.issues);
-      const { white, black, minutes = 15 } = body.data;
+      const { white, black, minutes = 15, startInMs } = body.data;
       const found = await usersByName(db, [white, black]);
       const w = found.find((u) => u.username === white);
       const b = found.find((u) => u.username === black);
       if (!w || !b || white === black) throw new DomainError(404, 'user_not_found', 'Two different signed-in users are needed');
       const secs = Math.round(minutes * 60);
       const game = await createGame(db, { whitePlayerId: w.id, blackPlayerId: b.id, kind: 'friendly', timeControl: { white: secs, black: secs, increment: 0 } });
+      if (startInMs) {
+        setTimeout(() => void hub.start(game.id).catch((e) => console.error(e)), startInMs);
+        res.status(201).json({ id: game.id });
+        return;
+      }
       res.status(201).json(await hub.start(game.id));
     } catch (e) {
       next(toDomain(e));

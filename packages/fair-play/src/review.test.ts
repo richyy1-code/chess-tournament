@@ -11,10 +11,42 @@ describe('game review', () => {
 
   it('labels moves by how much they throw away', () => {
     expect(moveKind(40, true)).toBe('best');
-    expect(moveKind(2, false)).toBe('good');
+    expect(moveKind(0.3, false)).toBe('best');
+    expect(moveKind(1.5, false)).toBe('excellent');
+    expect(moveKind(3, false)).toBe('good');
     expect(moveKind(6, false)).toBe('inaccuracy');
     expect(moveKind(12, false)).toBe('mistake');
+    expect(moveKind(19, false)).toBe('mistake');
     expect(moveKind(30, false)).toBe('blunder');
+  });
+
+  it('finds brilliant, great and missed moves', () => {
+    const ctx = { isBest: true, beforeWin: 55, afterWin: 55 };
+    // A sound sacrifice that is (nearly) the engine's choice.
+    expect(moveKind(1, { ...ctx, isBest: false, sacrifice: true })).toBe('brilliant');
+    // Not brilliant when it loses, or when the game was already won anyway.
+    expect(moveKind(1, { ...ctx, isBest: false, sacrifice: true, afterWin: 30 })).toBe('excellent');
+    expect(moveKind(0, { ...ctx, sacrifice: true, beforeWin: 99, afterWin: 99 })).toBe('best');
+    // The only good move: the second choice is far worse.
+    expect(moveKind(0, { ...ctx, gapToSecond: 25 })).toBe('great');
+    expect(moveKind(0, { ...ctx, gapToSecond: 5 })).toBe('best');
+    // The opponent just blundered and this move lets them off.
+    expect(moveKind(8, { ...ctx, isBest: false, opponentDrop: 25 })).toBe('miss');
+    expect(moveKind(8, { ...ctx, isBest: false, opponentDrop: 2 })).toBe('inaccuracy');
+    expect(moveKind(35, { ...ctx, isBest: false, opponentDrop: 25 })).toBe('blunder');
+  });
+
+  it("doesn't call a near-equal alternative a mistake", () => {
+    // The played move was the engine's second choice, only 0.1 worse: excellent, not an inaccuracy.
+    const moves = [{ uci: 'd2d4', san: 'd4' }];
+    const evals = [
+      { best: 'e2e4', bestSan: 'e4', score: 35, second: { move: 'd2d4', score: 25 } },
+      // A separate, noisier search after the move would have said +0.0.
+      { best: 'd7d5', bestSan: 'd5', score: 0 },
+    ];
+    const r = reviewGame(moves, evals);
+    expect(r.moves[0].kind).toBe('excellent');
+    expect(r.sides.white.counts.excellent).toBe(1);
   });
 
   it('reviews a short game from both sides', () => {

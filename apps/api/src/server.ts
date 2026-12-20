@@ -10,6 +10,7 @@ import { FairPlayAnalyzer } from './modules/fairplay/analyzer.ts';
 import { GameReviewer } from './modules/review/reviewer.ts';
 import { GameChat } from './modules/chat/chat.service.ts';
 import { Notifier } from './modules/notifications/notifier.ts';
+import { WebPush } from './modules/notifications/webpush.ts';
 import { StockfishEngine } from './modules/fairplay/engine.ts';
 import { ensureUser, parseAdminEmails } from './modules/users/users.service.ts';
 import { disabledAuth } from './middleware/auth.ts';
@@ -40,7 +41,17 @@ const hub = new GameHub(db, {
   },
 });
 // In-app notifications, pushed live to the player's sockets.
-const notifier = new Notifier(db, { push: (userId, n) => io?.to(`user:${userId}`).emit('notify', n) });
+// Notifications go to the open site (socket) and, with VAPID keys, to every device the player enabled.
+const push = env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY
+  ? new WebPush(db, { publicKey: env.VAPID_PUBLIC_KEY, privateKey: env.VAPID_PRIVATE_KEY, subject: env.VAPID_SUBJECT })
+  : undefined;
+if (!push) console.warn('VAPID keys not set: notifications stay in the site, not on devices.');
+const notifier = new Notifier(db, {
+  push: (userId, n) => {
+    io?.to(`user:${userId}`).emit('notify', n);
+    void push?.notify(userId, n).catch((e) => console.error('push failed', e));
+  },
+});
 runner = new TournamentRunner(db, hub);
 // Engine reviews that players ask for after a game (REVIEW_DEPTH=0 turns them off).
 const chat = new GameChat(db);
@@ -48,6 +59,7 @@ const reviewer = env.REVIEW_DEPTH > 0 ? new GameReviewer(db, { engine: () => new
 
 const app = createApp({
   devTools: env.DEV_AUTH,
+  push,
   // Browser tests make many requests from one address, so dev mode is looser.
   limits: env.DEV_AUTH ? { perMinute: 3000, writesPerMinute: 1000 } : {},
   reviewer,

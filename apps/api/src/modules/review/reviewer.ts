@@ -1,6 +1,6 @@
 import { and, asc, eq } from 'drizzle-orm';
 import { schema, type Db } from '@ct/database';
-import { Game } from '@ct/chess-engine';
+import { Game, isSacrifice } from '@ct/chess-engine';
 import { reviewGame, type PositionEval } from '@ct/fair-play';
 import type { Color, GameReview } from '@ct/shared-types';
 import { DomainError } from '../../lib/errors.ts';
@@ -45,8 +45,21 @@ export class GameReviewer {
     const base = { total: list.length + 1, notes: Object.fromEntries(notes.map((n) => [n.ply, n.text])) };
     if (!row) return { ...base, status: 'none', progress: 0, depth: null, moves: null, sides: null };
     if (row.status !== 'ready' || !row.evals) return { ...base, status: row.status, progress: row.progress, depth: row.depth, moves: null, sides: null };
+    // Reviews made before second choices were recorded are redone once, so every label is available.
+    if (row.evals.some((e) => e.best && !('second' in e))) {
+      await this.db.update(gameReviews).set({ status: 'pending', progress: 0, depth: this.depth, updatedAt: new Date() })
+        .where(and(eq(gameReviews.gameId, gameId), eq(gameReviews.status, 'ready')));
+      void this.enqueue(gameId);
+      return { ...base, status: 'pending', progress: 0, depth: this.depth, moves: null, sides: null };
+    }
     const firstSide: Color = g.startingFen.split(' ')[1] === 'b' ? 'black' : 'white';
-    const r = reviewGame(list, row.evals, firstSide);
+    const sacrifices: boolean[] = [];
+    const walk = new Game(g.startingFen);
+    for (const m of list) {
+      sacrifices.push(isSacrifice(walk.fen, m.uci));
+      walk.moveUci(m.uci);
+    }
+    const r = reviewGame(list, row.evals, firstSide, sacrifices);
     return { ...base, status: 'ready', progress: row.progress, depth: row.depth, moves: r.moves, sides: r.sides };
   }
 
@@ -112,9 +125,9 @@ export class GameReviewer {
         const end = chess.ending();
         if (end) evals.push({ best: '', bestSan: null, score: end.termination === 'checkmate' ? -MATE : 0 });
         else {
-          const e = await engine.evaluate(chess.fen, row.depth);
+          const e = await engine.evaluate(chess.fen, row.depth, { lines: 2 });
           const probe = new Game(chess.fen);
-          evals.push({ ...e, bestSan: probe.moveUci(e.best)?.san ?? null });
+          evals.push({ best: e.best, score: e.score, second: e.second ?? null, bestSan: probe.moveUci(e.best)?.san ?? null });
         }
         if (i < list.length && !chess.moveUci(list[i].uci)) throw new Error(`illegal stored move ${list[i].uci}`);
         if (i % 8 === 7) await this.db.update(gameReviews).set({ progress: i + 1, updatedAt: new Date() }).where(eq(gameReviews.gameId, gameId));

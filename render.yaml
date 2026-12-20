@@ -33,6 +33,12 @@ services:
       # Set in the Render dashboard (Clerk > API keys). Never commit it.
       - key: CLERK_SECRET_KEY
         sync: false
+      # Push notifications on phones and computers. Generate a pair once with
+      # `npx web-push generate-vapid-keys` and paste both in the Render dashboard.
+      - key: VAPID_PUBLIC_KEY
+        sync: false
+      - key: VAPID_PRIVATE_KEY
+        sync: false
       # Stockfish search depth for fair-play checks. Lower is lighter on the free plan; 0 turns it off.
       - key: FAIR_PLAY_DEPTH
         value: "10"

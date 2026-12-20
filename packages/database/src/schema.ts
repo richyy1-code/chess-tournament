@@ -224,7 +224,7 @@ export const gameReviews = pgTable('game_reviews', {
   /** Positions analysed so far, for a progress bar. */
   progress: integer('progress').notNull().default(0),
   /** One { best, bestSan, score } per position (score for the side to move). */
-  evals: jsonb('evals').$type<{ best: string; bestSan: string | null; score: number }[]>(),
+  evals: jsonb('evals').$type<{ best: string; bestSan: string | null; score: number; second?: { move: string; score: number } | null }[]>(),
   requestedBy: uuid('requested_by').references(() => users.id),
   createdAt: createdAt(),
   updatedAt: ts('updated_at').notNull().defaultNow(),
@@ -287,3 +287,13 @@ export const auditLogs = pgTable('audit_logs', {
   details: jsonb('details').notNull().default({}),
   createdAt: createdAt(),
 }, (t) => [index('audit_logs_admin_idx').on(t.adminId)]);
+
+/** Browsers that agreed to receive push notifications (Web Push). One row per device. */
+export const pushSubscriptions = pgTable('push_subscriptions', {
+  id: id(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  endpoint: text('endpoint').notNull().unique(),
+  p256dh: text('p256dh').notNull(),
+  auth: text('auth').notNull(),
+  createdAt: createdAt(),
+}, (t) => [index('push_subscriptions_user_idx').on(t.userId)]);
