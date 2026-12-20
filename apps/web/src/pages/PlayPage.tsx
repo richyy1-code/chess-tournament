@@ -4,6 +4,7 @@ import type { Key } from 'chessground/types';
 import { Board } from '../features/gameplay/Board.tsx';
 import { PromotionPicker } from '../features/gameplay/PromotionPicker.tsx';
 import { useLocalGame } from '../features/gameplay/useLocalGame.ts';
+import { Material, materialBalance } from '../features/gameplay/Material.tsx';
 import { FlipVertical2, RotateCcw, Undo2 } from 'lucide-react';
 import { btn } from '../components/ui.ts';
 import { useRubberBand } from '../components/motion.tsx';
@@ -34,9 +35,13 @@ export function PlayPage() {
 
   return (
     <div className="flex flex-wrap items-start justify-center gap-6">
-      <div className="relative w-[min(92vw,560px,calc(100dvh-8rem))] min-w-72">
-        <Board config={config} />
-        {g.pendingPromotion && <PromotionPicker color={g.turn} onPick={g.promote} />}
+      <div className="flex w-[min(92vw,560px,calc(100dvh-11rem))] min-w-72 flex-col gap-1.5">
+        <Material balance={materialBalance(g.fen)} side={orientation === 'white' ? 'black' : 'white'} className="px-1" />
+        <div className="relative">
+          <Board config={config} />
+          {g.pendingPromotion && <PromotionPicker color={g.turn} onPick={g.promote} />}
+        </div>
+        <Material balance={materialBalance(g.fen)} side={orientation} className="px-1" />
       </div>
       <aside className="flex w-full max-w-sm flex-col gap-3 lg:w-72">
         <div className="card p-4">

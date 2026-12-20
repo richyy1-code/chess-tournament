@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { Color, GameView } from '@ct/shared-types';
 
 function fmt(ms: number) {
@@ -10,7 +10,7 @@ function fmt(ms: number) {
 }
 
 /** Remaining time for one side, drawn from the server's clock values. */
-export function Clock({ view, side, skew, label }: { view: GameView; side: Color; skew: number; label: string }) {
+export function Clock({ view, side, skew, label, extra }: { view: GameView; side: Color; skew: number; label: string; extra?: ReactNode }) {
   const [now, setNow] = useState(() => Date.now());
   const running = view.clock.runningSince !== null && view.clock.active === side && view.status === 'in_progress';
   useEffect(() => {
@@ -29,7 +29,10 @@ export function Clock({ view, side, skew, label }: { view: GameView; side: Color
           : 'bg-ink text-paper'
         : 'border border-line bg-ink/[0.03] text-ink-soft opacity-80'
     }`}>
-      <span className="truncate font-medium">{label}</span>
+      <span className="flex min-w-0 flex-col gap-0.5">
+        <span className="truncate font-medium">{label}</span>
+        {extra}
+      </span>
       <span className="font-mono text-3xl font-semibold tabular-nums tracking-tight" aria-label={`${side} clock`}>{fmt(ms)}</span>
     </div>
   );

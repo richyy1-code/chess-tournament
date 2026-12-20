@@ -13,6 +13,7 @@ import { Clock, Countdown } from './Clock.tsx';
 import { PromotionPicker } from './PromotionPicker.tsx';
 import { useGameSocket } from './useGameSocket.ts';
 import { ChatPanel } from './ChatPanel.tsx';
+import { Material, materialBalance } from './Material.tsx';
 
 const TERMINATION: Record<string, string> = {
   checkmate: 'by checkmate', resignation: 'by resignation', timeout: 'on time', stalemate: 'by stalemate',
@@ -105,6 +106,7 @@ export function GamePage() {
   const rows: string[] = [];
   for (let i = 0; i < v.san.length; i += 2) rows.push(`${v.san[i]}  ${v.san[i + 1] ?? ''}`);
   const meAway = v.disconnected && v.disconnected.color === g.color;
+  const balance = materialBalance(v.fen);
 
   const myOffer = v.drawOffer === g.color || offered;
   const theirOffer = !!g.color && !!v.drawOffer && v.drawOffer !== g.color;
@@ -113,7 +115,7 @@ export function GamePage() {
   return (
     <div className="flex flex-wrap items-start justify-center gap-6">
       <div className="flex w-[min(92vw,600px,calc(100dvh-15rem))] min-w-72 flex-col gap-3">
-        <Clock view={v} side={top} skew={g.skew} label={v[top].username} />
+        <Clock view={v} side={top} skew={g.skew} label={v[top].username} extra={<Material balance={balance} side={top} />} />
         <div className="relative">
           <Board config={config} />
           {pending && (
@@ -127,7 +129,7 @@ export function GamePage() {
             />
           )}
         </div>
-        <Clock view={v} side={bottom} skew={g.skew} label={v[bottom].username} />
+        <Clock view={v} side={bottom} skew={g.skew} label={v[bottom].username} extra={<Material balance={balance} side={bottom} />} />
       </div>
       <aside className="flex w-full max-w-sm flex-col gap-3 lg:w-80">
         <div className="flex items-center gap-2">
