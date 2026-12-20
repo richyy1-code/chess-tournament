@@ -10,7 +10,7 @@ import { useSession } from '../features/authentication/auth.tsx';
 import { type TournamentSummary } from '../features/tournaments/types.ts';
 import { useTimeFormat } from '../features/tournaments/time.ts';
 
-type Action = 'open' | 'close' | 'cancel' | 'delete';
+type Action = 'open' | 'close' | 'cancel' | 'delete' | 'bring-forward';
 
 /** Common time controls (minutes + increment). Custom covers the rest. */
 const PRESETS: [number, number][] = [[3, 2], [5, 0], [10, 0], [10, 5], [15, 0], [15, 10], [30, 0]];
@@ -18,13 +18,13 @@ const ACTIONS: Record<string, Action[]> = {
   draft: ['open', 'cancel', 'delete'],
   registration_open: ['close', 'cancel', 'delete'],
   registration_closed: ['cancel', 'delete'],
-  league: ['cancel'],
-  knockout: ['cancel'],
+  league: ['bring-forward', 'cancel'],
+  knockout: ['bring-forward', 'cancel'],
   suspended: ['cancel'],
   completed: ['delete'],
   cancelled: ['delete'],
 };
-const ACTION_LABEL: Record<Action, string> = { open: 'Open registration', close: 'Close registration', cancel: 'Cancel…', delete: 'Delete…' };
+const ACTION_LABEL: Record<Action, string> = { open: 'Open registration', close: 'Close registration', cancel: 'Cancel…', delete: 'Delete…', 'bring-forward': 'Start next game in 5 min' };
 
 /** Local datetime-local value an hour (or n hours) from now, rounded to the half hour. */
 function inHours(n: number) {
@@ -92,13 +92,15 @@ export function AdminPage() {
         setMsg({ ok: true, text: 'Tournament deleted.' });
         return;
       }
-      const res = await api<{ canStart?: boolean; participants?: number }>(`/api/admin/tournaments/${id}/${action}`, { method: 'POST', token: s.token, body: {} });
+      const res = await api<{ canStart?: boolean; participants?: number; minutes?: number; nextStartsAt?: string }>(`/api/admin/tournaments/${id}/${action}`, { method: 'POST', token: s.token, body: {} });
       setConfirm(null);
       setMsg({
         ok: res.canStart !== false,
         text: action === 'close'
           ? res.canStart ? `Registration closed with ${res.participants} players.` : `Registration closed with ${res.participants} players. At least 4 are needed to begin.`
-          : 'Done.',
+          : action === 'bring-forward' && res.nextStartsAt
+            ? `Moved up by ${res.minutes} minutes. The next game starts at ${fmt.time(res.nextStartsAt)}, and later games keep their spacing.`
+            : 'Done.',
       });
       load();
     } catch (err) {

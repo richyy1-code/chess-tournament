@@ -3,7 +3,7 @@ import { and, asc, eq, inArray } from 'drizzle-orm';
 import { createDb, schema } from '@ct/database';
 import { GameHub } from './modules/games/hub.ts';
 import { KNOCKOUT_BREAK_MS, LATE_START_LEAD_MS, TournamentRunner } from './modules/runner/runner.ts';
-import { cancelTournament, createTournament, getTournament, openRegistration, register } from './modules/tournaments/tournaments.service.ts';
+import { bringForward, cancelTournament, createTournament, getTournament, openRegistration, register } from './modules/tournaments/tournaments.service.ts';
 import { abortedTournamentGames, settleAbortedGame } from './modules/games/games.repo.ts';
 import { ensureUser } from './modules/users/users.service.ts';
 
@@ -380,6 +380,34 @@ describe.skipIf(!url)('tournament runner (integration): a full tournament with n
     const next = (await x.tGames()).filter((g) => g.game.pairingId === first.game.pairingId);
     expect(next).toHaveLength(2);
     expect(next[1].game.gameNumber).toBe(2);
+    x.hub.close();
+  });
+
+  it('admins can bring the rest of a tournament forward between rounds', async () => {
+    const x = await setup('fwd');
+    x.clock.now = x.start - 30 * MIN;
+    await x.runner.tick();
+    x.clock.now = x.start;
+    await x.runner.tick();
+    // Not while games are being played.
+    await expect(bringForward(db, x.admin.id, x.t.id, '', x.clock.now)).rejects.toMatchObject({ status: 409 });
+    x.clock.now += MIN;
+    await x.resignAll();
+    await x.runner.tick();
+    const r2Before = await x.sessionStart('league', 2);
+    const koBefore = await x.sessionStart('knockout', 1);
+    const res = await bringForward(db, x.admin.id, x.t.id, '', x.clock.now);
+    const target = x.clock.now + 5 * MIN;
+    expect(await x.sessionStart('league', 2)).toBe(target);
+    // Later sessions keep their spacing.
+    expect((await x.sessionStart('knockout', 1)) - target).toBe(koBefore - r2Before);
+    expect(res.minutes).toBe(Math.round((r2Before - target) / MIN));
+    const r2 = (await x.tGames()).filter((g) => g.round.type === 'league' && g.round.roundNumber === 2);
+    expect(r2.every((g) => g.game.scheduledStart!.getTime() === target)).toBe(true);
+    // And the runner starts them at the new time.
+    x.clock.now = target;
+    await x.runner.tick();
+    expect((await x.tGames()).filter((g) => g.round.roundNumber === 2 && g.game.status === 'in_progress')).toHaveLength(2);
     x.hub.close();
   });
 });
