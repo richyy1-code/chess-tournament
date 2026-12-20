@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import { createDb, schema } from '@ct/database';
 import type { AppNotification } from '@ct/shared-types';
 import { Notifier, listNotifications, markRead } from './modules/notifications/notifier.ts';
+import { WebPush } from './modules/notifications/webpush.ts';
 import { createTournament } from './modules/tournaments/tournaments.service.ts';
 import { ensureUser } from './modules/users/users.service.ts';
 
@@ -60,5 +61,28 @@ describe.skipIf(!url)('notifications (integration)', () => {
     expect((await listNotifications(db, a.id)).unread).toBe(3);
     await markRead(db, a.id);
     expect((await listNotifications(db, a.id)).unread).toBe(0);
+  });
+
+  it('sends device notifications to every subscribed device and forgets expired ones', async () => {
+    const u = await ensureUser(db, `n_push_${run}`, async () => ({ email: `n_push_${run}@test.local`, username: `n_push_${run}` }));
+    const sent: { endpoint: string; body: string }[] = [];
+    const push = new WebPush(db, { publicKey: 'BPublicKeyForTests000000000000', privateKey: 'private-key-for-tests-0000', subject: 'https://example.test' }, async (sub, body) => {
+      sent.push({ endpoint: sub.endpoint, body });
+      if (sub.endpoint.endsWith('/gone')) throw Object.assign(new Error('gone'), { statusCode: 410 });
+    });
+    const keys = { p256dh: 'BKeyKeyKeyKeyKeyKeyKey', auth: 'authauthauth' };
+    await push.subscribe(u.id, { endpoint: `https://push.example.test/${run}/phone`, keys });
+    await push.subscribe(u.id, { endpoint: `https://push.example.test/${run}/gone`, keys });
+    await push.subscribe(u.id, { endpoint: `https://push.example.test/${run}/phone`, keys }); // again: no duplicate
+    await expect(push.subscribe(u.id, { endpoint: 'http://insecure.test/x', keys })).rejects.toThrow();
+
+    await push.notify(u.id, { id: 'n1', message: 'Your game starts in a few minutes.', link: '/games/abc', at: null, read: false, createdAt: new Date().toISOString() } as AppNotification);
+    expect(sent).toHaveLength(2);
+    expect(JSON.parse(sent[0].body)).toMatchObject({ title: 'Chess Tournament', body: 'Your game starts in a few minutes.', link: '/games/abc', tag: 'n1' });
+    const left = await db.select().from(schema.pushSubscriptions).where(eq(schema.pushSubscriptions.userId, u.id));
+    expect(left.map((r) => r.endpoint)).toEqual([`https://push.example.test/${run}/phone`]);
+
+    await push.unsubscribe(u.id, `https://push.example.test/${run}/phone`);
+    expect(await db.select().from(schema.pushSubscriptions).where(eq(schema.pushSubscriptions.userId, u.id))).toHaveLength(0);
   });
 });

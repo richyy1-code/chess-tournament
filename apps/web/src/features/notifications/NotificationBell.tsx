@@ -3,14 +3,10 @@ import { useNavigate } from 'react-router';
 import { io, type Socket } from 'socket.io-client';
 import { Bell, BellRing } from 'lucide-react';
 import type { AppNotification, ClientToServerEvents, ServerToClientEvents } from '@ct/shared-types';
-import { API_URL, api } from '../../lib/api.ts';
+import { API_URL, api, errorText } from '../../lib/api.ts';
+import { disablePush, enablePush, pushState, syncPush, type PushState } from './push.ts';
 import { useSession } from '../authentication/auth.tsx';
 import { useTimeFormat } from '../tournaments/time.ts';
-
-/** System alerts need the Notification API and a page the browser allows to use it. */
-function alertsSupported() {
-  return typeof window !== 'undefined' && 'Notification' in window && window.isSecureContext;
-}
 
 /** Header bell: unread count, a list, live updates, and optional desktop alerts. */
 export function NotificationBell() {
@@ -20,7 +16,8 @@ export function NotificationBell() {
   const [items, setItems] = useState<AppNotification[]>([]);
   const [unread, setUnread] = useState(0);
   const [open, setOpen] = useState(false);
-  const [perm, setPerm] = useState(alertsSupported() ? Notification.permission : 'denied');
+  const [device, setDevice] = useState<PushState>('unsupported');
+  const [deviceMsg, setDeviceMsg] = useState<string | null>(null);
   const box = useRef<HTMLDivElement>(null);
 
   const load = useCallback(() => {
@@ -42,19 +39,6 @@ export function NotificationBell() {
     sock.on('notify', (n) => {
       setItems((cur) => [n, ...cur.filter((x) => x.id !== n.id)].slice(0, 40));
       setUnread((u) => u + 1);
-      // A desktop alert when the tab isn't in front.
-      if (document.hidden && alertsSupported() && Notification.permission === 'granted') {
-        try {
-          const alert = new Notification('Chess Tournament', { body: n.message, tag: n.id });
-          alert.onclick = () => {
-            alert.close();
-            window.focus();
-            if (n.link) navigate(n.link);
-          };
-        } catch {
-          // Some mobile browsers only allow alerts from an installed app; the bell still shows it.
-        }
-      }
     });
     // Catch up after a reconnect.
     sock.on('connect', load);
@@ -62,6 +46,36 @@ export function NotificationBell() {
       sock.disconnect();
     };
   }, [s.signedIn, s.token, load, navigate]);
+
+  // Device notifications: current state, keep the server's link to this device fresh,
+  // and open pages the service worker asks for (a tapped notification).
+  useEffect(() => {
+    if (!s.signedIn) return;
+    void pushState().then(setDevice);
+    void syncPush(s.token);
+    const onMsg = (e: MessageEvent) => {
+      if (e.data?.type === 'open' && typeof e.data.url === 'string') {
+        const path = new URL(e.data.url).pathname.replace(import.meta.env.BASE_URL.replace(/\/$/, ''), '') || '/';
+        navigate(path);
+      }
+    };
+    navigator.serviceWorker?.addEventListener('message', onMsg);
+    return () => navigator.serviceWorker?.removeEventListener('message', onMsg);
+  }, [s.signedIn, s.token, navigate]);
+
+  const toggleDevice = async () => {
+    setDeviceMsg(null);
+    try {
+      if (device === 'on') setDevice(await disablePush(s.token));
+      else {
+        const r = await enablePush(s.token);
+        if (r === 'on' || r === 'off' || r === 'denied') setDevice(r);
+        else setDeviceMsg(r);
+      }
+    } catch (e) {
+      setDeviceMsg(errorText(e));
+    }
+  };
 
   // Close on outside click or Escape.
   useEffect(() => {
@@ -131,16 +145,31 @@ export function NotificationBell() {
               </li>
             ))}
           </ul>
-          {alertsSupported() && perm === 'default' && (
-            <button
-              onClick={() => void Notification.requestPermission().then(setPerm)}
-              className="w-full border-t border-line px-4 py-2.5 text-left text-xs font-medium text-accent hover:bg-paper"
-            >
-              Turn on alerts for when a game is about to start
-            </button>
-          )}
+          <DeviceRow state={device} message={deviceMsg} onToggle={() => void toggleDevice()} />
         </div>
       )}
+    </div>
+  );
+}
+
+/** The footer of the panel: turn notifications on this phone or computer on or off. */
+function DeviceRow({ state, message, onToggle }: { state: PushState; message: string | null; onToggle: () => void }) {
+  const text: Record<PushState, string> = {
+    on: 'Notifications are on for this device.',
+    off: 'Get notifications on this device, even when the site is closed.',
+    denied: 'Notifications are blocked for this site. Allow them in your browser or phone settings.',
+    'install-first': 'On iPhone and iPad: tap Share, then "Add to Home Screen", open the app from there and turn notifications on.',
+    unsupported: "This browser can't show notifications.",
+  };
+  return (
+    <div className="border-t border-line px-4 py-3 text-xs text-ink-soft">
+      <p>{text[state]}</p>
+      {(state === 'on' || state === 'off') && (
+        <button onClick={onToggle} className={`mt-2 h-9 rounded-lg px-3 text-xs font-semibold ${state === 'on' ? 'border border-line bg-surface text-ink' : 'bg-accent text-paper'}`}>
+          {state === 'on' ? 'Turn off on this device' : 'Turn on notifications'}
+        </button>
+      )}
+      {message && <p role="alert" className="mt-2 text-rose-700">{message}</p>}
     </div>
   );
 }

@@ -126,7 +126,7 @@ With `DEV_AUTH=true` (refused when `NODE_ENV=production`), `Authorization: Beare
 | GET | `/api/games/:id/chat` | The chat so far. During play, players don't see spectators' messages |
 | GET | `/api/admin/games/unsettled` | Admin: tournament games abandoned by both players, in running tournaments |
 | POST | `/api/admin/games/:id/result` | Admin: `{ result }` (`1-0`, `0-1`, `1/2-1/2`). Settles one of those (`409 not_unsettled` otherwise); the tournament carries on |
-| POST | `/api/dev/games` | Only with `DEV_AUTH`: `{ white, black, minutes? }` starts a friendly game (browser tests and the load test) |
+| POST | `/api/dev/games` | Only with `DEV_AUTH`: `{ white, black, minutes?, startInMs? }` starts a friendly game now or after a delay (browser tests and the load test) |
 
 ## Players and notifications
 
@@ -135,6 +135,11 @@ With `DEV_AUTH=true` (refused when `NODE_ENV=production`), `Authorization: Beare
 | GET | `/api/players/:username` | Public stats: results (overall, as White, as Black), best winning streak, tournaments, last 20 games |
 | GET | `/api/me/notifications` | The signed-in user's notifications, newest first |
 | POST | `/api/me/notifications/read` | `{ ids? }`. Marks those (or all) read |
+| GET | `/api/push/key` | `{ publicKey }`: the VAPID public key, or null when device notifications aren't configured |
+| POST | `/api/me/push` | A browser `PushSubscription` (`{ endpoint, keys: { p256dh, auth } }`). Turns on device notifications for this browser |
+| DELETE | `/api/me/push` | `{ endpoint }`. Turns them off |
+
+Every new notification also goes, through Web Push, to each device the player turned it on for, so it shows on their phone or computer even when the site is closed. This needs `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` on the API (generate once with `npx web-push generate-vapid-keys`). On iPhone and iPad, browsers only allow it once the site is added to the Home Screen.
 
 ## Rate limits
 

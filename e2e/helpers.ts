@@ -21,11 +21,11 @@ export async function makeAdmin(username: string) {
 }
 
 /** Start a friendly game through the API's development-only endpoint. Returns its id. */
-export async function startFriendlyGame(as: string, white: string, black: string) {
+export async function startFriendlyGame(as: string, white: string, black: string, startInMs?: number) {
   const res = await fetch('http://localhost:3001/api/dev/games', {
     method: 'POST',
     headers: { authorization: `Bearer dev:${as}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ white, black }),
+    body: JSON.stringify({ white, black, startInMs }),
   });
   if (!res.ok) throw new Error(`could not start a game: ${res.status} ${await res.text()}`);
   return ((await res.json()) as { id: string }).id;

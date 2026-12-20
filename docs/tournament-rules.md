@@ -116,6 +116,8 @@ Reservations: all known league sessions are reserved for registered players. Kno
 
 ## Disconnections
 
+- Draws are automatic for stalemate, threefold repetition, insufficient material and the 50-move rule. If a player runs out of time but the opponent couldn't possibly checkmate (a lone king, or king and one bishop or knight against a bare king), the game is a draw.
+- Premoves: on the opponent's turn a player can queue one move; it is played the moment their turn starts, if it's still legal.
 - A disconnected player has **60 seconds** to reconnect, and their clock keeps running.
 - If they reconnect in time, the game resumes from the server's latest valid position.
 - If they don't, the game is marked abandoned and the opponent wins by forfeit. An admin can review exceptional circumstances.
@@ -128,7 +130,7 @@ Reservations: all known league sessions are reserved for registered players. Kno
 - Each game has a chat. Signed-in players and spectators can post (up to 300 characters, at most 5 messages in 10 seconds). While the game is being played, spectators' messages are shown only to other spectators, so nobody can pass hints to a player; the players see the whole chat once the game ends.
 - Each player has a public stats page: results overall and by colour, best winning streak, tournament finishes, and recent games.
 - Players get in-app notifications (bell icon, and optional desktop alerts) for upcoming games, games starting, results, tournament news, and fair-play decisions.
-- After a game, its players (and admins) can review it with Stockfish: every move gets an evaluation, the engine's best move, and a label (best, good, inaccuracy, mistake, blunder) from how much it lowered the mover's winning chances (5, 10 and 15 points). Each side gets an accuracy score.
+- After a game, its players (and admins) can review it with Stockfish: every move gets an evaluation, the engine's best move, and a label from how much it lowered the mover's winning chances (in percentage points): best (the engine's choice), excellent (under 2), good (under 5), inaccuracy (under 10), mistake (under 20), blunder (20 or more). Three special labels: brilliant (a sound sacrifice: it gives up material and is still among the best moves), great (the only good move: the engine's second choice is at least 15 points worse), and miss (the opponent had just lost 10 or more points and this move doesn't take advantage of it). Each side gets an accuracy score and a count of each label.
 - Players can keep private notes on any move, or on the whole game.
 
 ## Fair play

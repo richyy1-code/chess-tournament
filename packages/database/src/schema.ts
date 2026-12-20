@@ -287,3 +287,13 @@ export const auditLogs = pgTable('audit_logs', {
   details: jsonb('details').notNull().default({}),
   createdAt: createdAt(),
 }, (t) => [index('audit_logs_admin_idx').on(t.adminId)]);
+
+/** Browsers that agreed to receive push notifications (Web Push). One row per device. */
+export const pushSubscriptions = pgTable('push_subscriptions', {
+  id: id(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  endpoint: text('endpoint').notNull().unique(),
+  p256dh: text('p256dh').notNull(),
+  auth: text('auth').notNull(),
+  createdAt: createdAt(),
+}, (t) => [index('push_subscriptions_user_idx').on(t.userId)]);
