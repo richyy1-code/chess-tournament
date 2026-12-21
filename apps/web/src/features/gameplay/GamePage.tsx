@@ -4,7 +4,7 @@ import type { Config } from 'chessground/config';
 import type { Key } from 'chessground/types';
 import { Game, type Promo } from '@ct/chess-engine';
 import type { GameView } from '@ct/shared-types';
-import { Check, ChevronFirst, ChevronLast, ChevronLeft, ChevronRight, Cpu, Eye, Flag, Handshake, Volume2, VolumeX } from 'lucide-react';
+import { Check, ChevronFirst, ChevronLast, ChevronLeft, ChevronRight, Cpu, Eye, Flag, Handshake, Vibrate, VibrateOff } from 'lucide-react';
 import { btn, btnDanger, btnPrimary } from '../../components/ui.ts';
 import { SwapIcon, usePulse, useRubberBand } from '../../components/motion.tsx';
 import { useSession } from '../authentication/auth.tsx';
@@ -15,7 +15,7 @@ import { useGameSocket } from './useGameSocket.ts';
 import { ChatPanel } from './ChatPanel.tsx';
 import { Material, materialBalance } from './Material.tsx';
 import { NextGame } from './NextGame.tsx';
-import { playEndSound, preloadSounds, playMoveSound, playStartSound, setSoundOn, soundOn } from './sound.ts';
+import { buzzEnd, buzzMove, buzzStart, hapticsOn, setHapticsOn } from './haptics.ts';
 import { Confetti, GameOverCard } from './GameOver.tsx';
 import { TERMINATION, outcomeFor } from './outcome.ts';
 
@@ -58,7 +58,7 @@ export function GamePage() {
 
   // Looking back through the moves (view only). null = following the live position.
   const [ply, setPly] = useState<number | null>(null);
-  const [sound, setSound] = useState(soundOn);
+  const [haptics, setHaptics] = useState(hapticsOn);
   const history = useMemo(() => {
     if (!g.view) return [];
     const game = new Game(g.view.startingFen);
@@ -74,31 +74,29 @@ export function GamePage() {
   const browsing = shown < total;
   const go = (n: number) => {
     const next = Math.max(0, Math.min(total, n));
-    if (next !== shown && next > shown) playMoveSound(g.view?.san[next - 1]);
     setPly(next >= total ? null : next);
   };
 
-  useEffect(() => { void preloadSounds().catch(() => undefined); }, []);
-  // A sound for every new move (yours, your opponent's, or the game you're watching).
+  // A soft vibration for every new move (yours, your opponent's, or the game you're watching).
   const seen = useRef<number | null>(null);
   useEffect(() => {
     if (!g.view) return;
-    if (seen.current !== null && total > seen.current) playMoveSound(g.view.san[total - 1]);
+    if (seen.current !== null && total > seen.current) buzzMove(g.view.san[total - 1]);
     seen.current = total;
   }, [g.view, total]);
 
-  // The start of the game gets a sound. The end of a game you had open: a sound, a card on the board, and confetti for a win.
+  // The start of the game gets a vibration. The end of a game you had open: a vibration, a card on the board, and confetti for a win.
   const lastStatus = useRef<string | null>(null);
   const [over, setOver] = useState<ReturnType<typeof outcomeFor> | null>(null);
   useEffect(() => {
     const status = g.view?.status ?? null;
-    if (status === 'in_progress' && lastStatus.current === 'scheduled') playStartSound();
+    if (status === 'in_progress' && lastStatus.current === 'scheduled') buzzStart();
     if (g.view && lastStatus.current === 'in_progress' && status === 'completed') {
       const o = outcomeFor(g.view, g.color ?? null);
       setOver(o);
       setPly(null);
       // Not cleared on re-render: the view updates again within moments.
-      setTimeout(() => playEndSound(o.outcome), 250);
+      setTimeout(() => buzzEnd(o.outcome), 250);
     }
     lastStatus.current = status;
   }, [g.view, g.color]);
@@ -229,9 +227,9 @@ export function GamePage() {
           ) : (
             <span className="ml-auto" />
           )}
-          <button className={`${btn} h-10 w-10 shrink-0 px-0 [&_svg]:shrink-0`} aria-label={sound ? 'Turn move sounds off' : 'Turn move sounds on'} aria-pressed={sound}
-            onClick={() => { setSoundOn(!sound); setSound(!sound); }}>
-            {sound ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}
+          <button className={`${btn} h-10 w-10 shrink-0 px-0 [&_svg]:shrink-0`} aria-label={haptics ? 'Turn move vibrations off' : 'Turn move vibrations on'} aria-pressed={haptics}
+            onClick={() => { setHapticsOn(!haptics); setHaptics(!haptics); }}>
+            {haptics ? <Vibrate className="size-4" /> : <VibrateOff className="size-4" />}
           </button>
         </div>
         {browsing && <p role="status" className="-mt-1 text-sm text-muted">Looking at move {shown} of {total}{live ? '. The game carries on; your clock keeps running.' : '.'}</p>}
