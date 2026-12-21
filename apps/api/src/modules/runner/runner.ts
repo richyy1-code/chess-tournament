@@ -6,7 +6,7 @@ import {
   type LeagueGame, type MatchGame,
 } from '@ct/tournament-engine';
 import { audit } from '../audit/audit.ts';
-import { cancelTournament, closeRegistration } from '../tournaments/tournaments.service.ts';
+import { cancelTournament, closeRegistration, gapsFor, pullForward } from '../tournaments/tournaments.service.ts';
 import type { GameHub } from '../games/hub.ts';
 
 const { tournaments, tournamentRounds, sessions, registrations, pairings, games, standings, reservations, users } = schema;
@@ -18,7 +18,7 @@ const SYSTEM = 'Automatic (tournament runner)';
 /** A game created after its slot has begun starts this long from now, so players can get to the board. */
 export const LATE_START_LEAD_MS = 3 * 60_000;
 /** The pause between the last league game and the first knockout game (spec: 10-minute break). */
-export const KNOCKOUT_BREAK_MS = RULES.bufferMinutes * 60_000;
+export const KNOCKOUT_BREAK_MS = RULES.roundGapMinutes * 60_000;
 
 /**
  * Drives every tournament through its lifecycle from the database alone,
@@ -158,9 +158,13 @@ export class TournamentRunner {
       const pairs = pairSwissRound(players, history, r.roundNumber);
       const [session] = await tx.select().from(sessions).where(eq(sessions.roundId, r.id));
       // Rounds are published only once the previous round is over, so the
-      // league never overlaps itself. If that round ran past this session's
-      // start, the round starts a few minutes from now instead of at once.
-      const start = this.startTime(session.startsAt, LATE_START_LEAD_MS);
+      // league never overlaps itself. Round 1 starts on time (or a few
+      // minutes from now if it's late). Later rounds start the round gap
+      // after the previous round's last game: sooner than planned if it
+      // finished early (the rest of the schedule moves up too).
+      const start = r.roundNumber === 1
+        ? this.startTime(session.startsAt, LATE_START_LEAD_MS)
+        : await this.roundStart(tx, t, session.startsAt, gapsFor(t).roundGapMs);
       for (const p of pairs) {
         const [row] = await tx.insert(pairings).values({
           roundId: r.id, boardNumber: p.board, whitePlayerId: p.white, blackPlayerId: p.black,
@@ -234,25 +238,31 @@ export class TournamentRunner {
       const ko1 = (await this.rounds(t.id, tx)).find((r) => r.type === 'knockout' && r.roundNumber === 1)!;
       // The knockout never starts until every league game is over, and
       // there is always the full break after the last one.
-      await this.createMatchups(tx, t, ko1, firstRoundMatchups(qualifiers), new Date(now.getTime() + KNOCKOUT_BREAK_MS));
+      await this.createMatchups(tx, t, ko1, firstRoundMatchups(qualifiers));
     });
   }
 
-  private async createMatchups(tx: Tx, t: T, round: Round, list: { slot: number; playerA: string; playerB: string }[], notBefore?: Date) {
+  /** A new knockout round: every first game starts the round gap from now (moving the schedule up if it can). */
+  private async createMatchups(tx: Tx, t: T, round: Round, list: { slot: number; playerA: string; playerB: string }[]) {
+    const [first] = await tx.select().from(sessions).where(and(eq(sessions.roundId, round.id), eq(sessions.slot, 1)));
+    const start = await this.roundStart(tx, t, first.startsAt, gapsFor(t).roundGapMs);
     for (const m of list) {
       const [p] = await tx.insert(pairings).values({ roundId: round.id, boardNumber: m.slot, whitePlayerId: m.playerA, blackPlayerId: m.playerB }).returning();
-      await this.createKnockoutGame(tx, t, round, p.id, 1, m.playerA, m.playerB, 'knockout', notBefore);
+      await this.createKnockoutGame(tx, t, round, p.id, 1, m.playerA, m.playerB, 'knockout', start);
     }
     await tx.update(tournamentRounds).set({ pairingsPublishedAt: new Date(this.now()) }).where(eq(tournamentRounds.id, round.id));
   }
 
-  private async createKnockoutGame(tx: Tx, t: T, round: Round, pairingId: string, gameNumber: number, white: string, black: string, kind: 'knockout' | 'armageddon', notBefore?: Date) {
+  /**
+   * A knockout game. The first game of a match starts at `start` (the round
+   * start); the next game of a match starts the game gap (1 minute) after
+   * the previous one ended, so a match never waits for the rest of the round.
+   */
+  private async createKnockoutGame(tx: Tx, t: T, round: Round, pairingId: string, gameNumber: number, white: string, black: string, kind: 'knockout' | 'armageddon', start?: Date) {
     const slot = kind === 'armageddon' ? 4 : gameNumber;
     const [session] = await tx.select().from(sessions).where(and(eq(sessions.roundId, round.id), eq(sessions.slot, slot)));
     const tc = kind === 'armageddon' ? (t.settings.armageddon ?? RULES.armageddon) : t.settings.timeControl;
-    // If an earlier game ran late, the next one starts a few minutes from now instead.
-    let start = this.startTime(session.startsAt, LATE_START_LEAD_MS);
-    if (notBefore && notBefore > start) start = notBefore;
+    if (!start) start = new Date(this.now() + gapsFor(t).gameGapMs);
     await tx.insert(games).values({
       pairingId, sessionId: session.id, gameNumber, kind, timeControl: tc, whitePlayerId: white, blackPlayerId: black,
       whiteMs: tc.white * 1000, blackMs: tc.black * 1000, scheduledStart: start,
@@ -377,6 +387,17 @@ export class TournamentRunner {
   }
 
   // ---------- helpers ----------
+
+  /**
+   * When a new round starts: `gap` after now (the previous round just
+   * ended). If the planned session is later than that, the session and
+   * everything after it move up, so the published schedule stays true.
+   */
+  private async roundStart(tx: Tx, t: T, planned: Date, gap: number) {
+    const start = new Date(this.now() + gap);
+    await pullForward(tx, t.id, planned, start);
+    return start;
+  }
 
   /** The slot's start, or `lead` from now if the slot has already begun. */
   private startTime(slot: Date, lead: number) {

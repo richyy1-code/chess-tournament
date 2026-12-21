@@ -5,10 +5,10 @@ const at = (hhmm: string) => Date.parse(`2027-01-10T${hhmm}:00Z`);
 const iv = (a: string, b: string): Interval => ({ start: at(a), end: at(b) });
 
 describe('planSessions', () => {
-  it('lays out league rounds back to back (spec example)', () => {
+  it('leaves a 10-minute gap between league rounds', () => {
     const s = planSessions({ startsAt: at('10:00'), leagueRounds: 4, knockoutRounds: 0 });
-    expect(s.map((x) => new Date(x.start).toISOString().slice(11, 16))).toEqual(['10:00', '10:30', '11:00', '11:30']);
-    expect(s.at(-1)!.end).toBe(at('12:00'));
+    expect(s.map((x) => new Date(x.start).toISOString().slice(11, 16))).toEqual(['10:00', '10:40', '11:20', '12:00']);
+    expect(s.at(-1)!.end).toBe(at('12:30'));
   });
 
   it('gives each knockout round three sessions plus an Armageddon reserve', () => {
@@ -16,9 +16,13 @@ describe('planSessions', () => {
     const ko = s.filter((x) => x.type === 'knockout');
     expect(ko).toHaveLength(8);
     expect(ko.filter((x) => x.round === 1).map((x) => x.slot)).toEqual([1, 2, 3, 4]);
-    expect(ko[0].start).toBe(at('11:00'));
-    expect(ko[3]).toMatchObject({ slot: 4, start: at('12:30'), end: at('12:45') });
-    expect(ko[4].start).toBe(at('12:45'));
+    // League 10:00 and 10:40, then a 10-minute break.
+    expect(ko[0].start).toBe(at('11:20'));
+    // One minute between games of the same round.
+    expect(ko.slice(0, 3).map((x) => new Date(x.start).toISOString().slice(11, 16))).toEqual(['11:20', '11:51', '12:22']);
+    expect(ko[3]).toMatchObject({ slot: 4, start: at('12:53'), end: at('13:08') });
+    // Ten minutes before the next round.
+    expect(ko[4].start).toBe(at('13:18'));
   });
 });
 

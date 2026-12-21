@@ -18,8 +18,18 @@ export const DEFAULT_SETTINGS: TournamentSettings = {
   sessionMinutes: RULES.sessionMinutes,
   bufferMinutes: RULES.bufferMinutes,
   tiebreakReserveMinutes: 15,
-  breakBeforeKnockoutMinutes: 10,
+  breakBeforeKnockoutMinutes: RULES.roundGapMinutes,
+  roundGapMinutes: RULES.roundGapMinutes,
+  gameGapMinutes: RULES.gameGapMinutes,
 };
+
+/** Gaps for a tournament (older tournaments don't store them). */
+export function gapsFor(t: Pick<TournamentRow, 'settings'>) {
+  return {
+    roundGapMs: (t.settings.roundGapMinutes ?? RULES.roundGapMinutes) * 60_000,
+    gameGapMs: (t.settings.gameGapMinutes ?? RULES.gameGapMinutes) * 60_000,
+  };
+}
 
 /** Settings for a time control: session length and Armageddon follow from it. */
 export function settingsFor(tc?: { minutes: number; increment: number }): TournamentSettings {
@@ -48,7 +58,9 @@ export function planFor(t: Pick<TournamentRow, 'leagueRounds' | 'startsAt' | 'se
     knockoutRounds: r.knockout,
     sessionMinutes: t.settings.sessionMinutes,
     tiebreakReserveMinutes: t.settings.tiebreakReserveMinutes,
-    breakBeforeKnockoutMinutes: t.settings.breakBeforeKnockoutMinutes,
+    breakBeforeKnockoutMinutes: t.settings.roundGapMinutes ?? RULES.roundGapMinutes,
+    roundGapMinutes: t.settings.roundGapMinutes ?? RULES.roundGapMinutes,
+    gameGapMinutes: t.settings.gameGapMinutes ?? RULES.gameGapMinutes,
   });
 }
 
@@ -208,6 +220,67 @@ export async function cancelTournament(db: Db, adminId: string, id: string, reas
   });
 }
 
+/**
+ * Move the session starting at `from`, and every later session of the
+ * tournament, earlier so that it starts at `to`. Gaps between sessions stay
+ * the same; scheduled games in those sessions move with them. Times only
+ * ever move earlier. Returns how far they moved, in ms.
+ */
+export async function pullForward(tx: Tx, tournamentId: string, from: Date, to: Date) {
+  const shiftMs = from.getTime() - to.getTime();
+  if (shiftMs <= 0) return 0;
+  const shift = sql`make_interval(secs => ${shiftMs / 1000})`;
+  await tx.update(sessions).set({ startsAt: sql`${sessions.startsAt} - ${shift}`, endsAt: sql`${sessions.endsAt} - ${shift}` })
+    .where(and(eq(sessions.tournamentId, tournamentId), sql`${sessions.startsAt} >= ${from.toISOString()}`));
+  const tournamentGames = tx.select({ id: games.id }).from(games)
+    .innerJoin(pairings, eq(pairings.id, games.pairingId))
+    .innerJoin(tournamentRounds, eq(tournamentRounds.id, pairings.roundId))
+    .where(eq(tournamentRounds.tournamentId, tournamentId));
+  await tx.update(games).set({ scheduledStart: sql`${games.scheduledStart} - ${shift}` })
+    .where(and(inArray(games.id, tournamentGames), eq(games.status, 'scheduled'), sql`${games.scheduledStart} >= ${from.toISOString()}`));
+  return shiftMs;
+}
+
+/**
+ * Re-time the reserved sessions of tournaments whose registration is still
+ * open, after the scheduling rules change (gaps between rounds and games).
+ * Sessions keep their ids, so players' reservations stay attached. Safe to
+ * run at every start: it changes nothing once times match.
+ */
+export async function relayoutOpenTournaments(db: Db) {
+  const open = await db.select().from(tournaments).where(inArray(tournaments.status, ['draft', 'registration_open']));
+  let changed = 0;
+  for (const t0 of open) {
+    await db.transaction(async (tx) => {
+      const t = await lockTournament(tx, t0.id);
+      if (t.status !== 'draft' && t.status !== 'registration_open') return;
+      const settings = { ...t.settings };
+      // Older tournaments: adopt the current gaps.
+      if (settings.roundGapMinutes === undefined || settings.gameGapMinutes === undefined) {
+        settings.roundGapMinutes = RULES.roundGapMinutes;
+        settings.gameGapMinutes = RULES.gameGapMinutes;
+        settings.breakBeforeKnockoutMinutes = RULES.roundGapMinutes;
+        await tx.update(tournaments).set({ settings }).where(eq(tournaments.id, t.id));
+      }
+      if (t.status === 'draft') return;
+      const plan = planFor({ ...t, settings }, t.maxParticipants);
+      const rows = await tx.select({ id: sessions.id, slot: sessions.slot, startsAt: sessions.startsAt, endsAt: sessions.endsAt, type: tournamentRounds.type, round: tournamentRounds.roundNumber })
+        .from(sessions).innerJoin(tournamentRounds, eq(tournamentRounds.id, sessions.roundId))
+        .where(eq(sessions.tournamentId, t.id));
+      const want = new Map(plan.map((p) => [`${p.type}:${p.round}:${p.slot}`, p]));
+      // Only re-time when the layout matches; otherwise leave it alone.
+      if (rows.length !== plan.length || rows.some((r) => !want.has(`${r.type}:${r.round}:${r.slot}`))) return;
+      for (const r of rows) {
+        const p = want.get(`${r.type}:${r.round}:${r.slot}`)!;
+        if (r.startsAt.getTime() === p.start && r.endsAt.getTime() === p.end) continue;
+        await tx.update(sessions).set({ startsAt: new Date(p.start), endsAt: new Date(p.end) }).where(eq(sessions.id, r.id));
+        changed++;
+      }
+    });
+  }
+  return changed;
+}
+
 /** How soon a brought-forward round starts, so players can get to the board. */
 export const BRING_FORWARD_LEAD_MS = 5 * 60_000;
 
@@ -233,12 +306,7 @@ export async function bringForward(db: Db, adminId: string, id: string, reason: 
       .where(and(eq(sessions.tournamentId, id), sql`${sessions.startsAt} > ${new Date(target).toISOString()}`))
       .orderBy(asc(sessions.startsAt)).limit(1);
     if (!next) throw new DomainError(409, 'nothing_to_move', 'The next game already starts within five minutes');
-    const shiftMs = next.startsAt.getTime() - target;
-    const shift = sql`make_interval(secs => ${shiftMs / 1000})`;
-    await tx.update(sessions).set({ startsAt: sql`${sessions.startsAt} - ${shift}`, endsAt: sql`${sessions.endsAt} - ${shift}` })
-      .where(and(eq(sessions.tournamentId, id), sql`${sessions.startsAt} >= ${next.startsAt.toISOString()}`));
-    await tx.update(games).set({ scheduledStart: sql`${games.scheduledStart} - ${shift}` })
-      .where(and(inArray(games.id, tournamentGames), eq(games.status, 'scheduled'), sql`${games.scheduledStart} >= ${next.startsAt.toISOString()}`));
+    const shiftMs = await pullForward(tx, id, next.startsAt, new Date(target));
     const minutes = Math.round(shiftMs / 60_000);
     await audit(tx, adminId, 'tournament.bring_forward', reason, { tournamentId: id, minutes, nextStartsAt: new Date(target).toISOString() });
     return { minutes, nextStartsAt: new Date(target).toISOString() };
