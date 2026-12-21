@@ -150,13 +150,14 @@ function KnockoutMatch({ p, names }: { p: RoundPairing; names: Names }) {
   );
 }
 
-export function Rounds({ t }: { t: TournamentDetail }) {
+/** League pairings and the knockout bracket; `part` shows only one of them (tournament page tabs). */
+export function Rounds({ t, part }: { t: TournamentDetail; part?: 'league' | 'knockout' }) {
   if (!t.rounds.length) return null;
   const names: Names = new Map(t.players.map((p) => [p.id, p.username]));
   // Players who withdrew after playing may be missing from the list; standings still have them.
   for (const s of t.standings) if (!names.has(s.playerId)) names.set(s.playerId, s.username);
-  const league = t.rounds.filter((r) => r.type === 'league');
-  const ko = t.rounds.filter((r) => r.type === 'knockout');
+  const league = part === 'knockout' ? [] : t.rounds.filter((r) => r.type === 'league');
+  const ko = part === 'league' ? [] : t.rounds.filter((r) => r.type === 'knockout');
   const koTitle = (r: Round) => {
     const left = r.pairings.length * 2;
     return left === 2 ? 'Final' : left === 4 ? 'Semi-finals' : left === 8 ? 'Quarter-finals' : `Knockout round ${r.round}`;

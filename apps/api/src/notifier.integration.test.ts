@@ -18,9 +18,10 @@ describe.skipIf(!url)('notifications (integration)', () => {
   it('tells players about their games, results and tournament news, once each', async () => {
     const mk = (n: string) => ensureUser(db, `n_${n}_${run}`, async () => ({ email: `n_${n}_${run}@test.local`, username: `n_${n}_${run}` }));
     const [a, b] = [await mk('a'), await mk('b')];
+    // New-account welcomes are tested with the welcome email.
     const pushed: [string, AppNotification][] = [];
     let now = Date.now();
-    const notifier = new Notifier(db, { now: () => now, push: (u, n) => pushed.push([u, n]) });
+    const notifier = new Notifier(db, { now: () => now, push: (u, n, key) => key !== 'welcome' && pushed.push([u, n]) });
 
     const t = await createTournament(db, a.id, {
       name: `Notify ${run}`, maxParticipants: 4,
@@ -56,9 +57,11 @@ describe.skipIf(!url)('notifications (integration)', () => {
     expect(pushed.some(([u, n]) => u === b.id && n.message.startsWith(`You beat n_a_${run}`))).toBe(true);
 
     const list = await listNotifications(db, a.id);
-    expect(list.unread).toBe(4);
+    // Four game notices plus the welcome for a new account.
+    expect(list.unread).toBe(5);
+    expect(list.items.some((n) => n.message.startsWith('Welcome!'))).toBe(true);
     await markRead(db, a.id, [list.items[0].id]);
-    expect((await listNotifications(db, a.id)).unread).toBe(3);
+    expect((await listNotifications(db, a.id)).unread).toBe(4);
     await markRead(db, a.id);
     expect((await listNotifications(db, a.id)).unread).toBe(0);
   });

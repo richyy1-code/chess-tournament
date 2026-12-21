@@ -48,6 +48,7 @@ export class Notifier {
         ...(await this.games(now, since)),
         ...(await this.tournamentNews(since)),
         ...(await this.fairPlay(since)),
+        ...(await this.welcomes(since)),
       ];
       await this.send(drafts);
     } finally {
@@ -118,6 +119,15 @@ export class Notifier {
       });
     }
     return out;
+  }
+
+  /** New accounts: a welcome with how to get notifications (also emailed, see server.ts). */
+  private async welcomes(since: Date): Promise<Draft[]> {
+    const fresh = await this.db.select({ id: users.id }).from(users).where(gte(users.createdAt, since));
+    return fresh.map((u) => ({
+      userId: u.id, key: 'welcome',
+      message: 'Welcome! Open this bell and tap "Turn on notifications" so you hear when your games start, even with the site closed.',
+    }));
   }
 
   private async tournamentNews(since: Date): Promise<Draft[]> {

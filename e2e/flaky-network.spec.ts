@@ -4,7 +4,7 @@ import { move, signIn, startFriendlyGame } from './helpers.ts';
 const run = Math.random().toString(36).slice(2, 7);
 
 /** The move list shows `san` (the game state reached the page). */
-const sees = (p: Page, san: string) => expect(p.locator('li', { hasText: san }).first()).toBeVisible({ timeout: 30_000 });
+const sees = (p: Page, san: string) => expect(p.getByRole('button', { name: san, exact: true })).toBeVisible({ timeout: 30_000 });
 
 test('a game survives a connection that keeps dropping', async ({ browser }) => {
   test.setTimeout(150_000);
@@ -24,7 +24,7 @@ test('a game survives a connection that keeps dropping', async ({ browser }) => 
   await move(a, 'e2', 'e4');
   await expect(b.getByText('Your move.')).toBeVisible();
   await move(b, 'e7', 'e5');
-  await sees(a, 'e4  e5');
+  await sees(a, 'e5');
 
   // 1. White drops off and tries to move while offline: the move is refused and the
   //    board goes back, so the same move can be played once the connection returns.
@@ -44,9 +44,9 @@ test('a game survives a connection that keeps dropping', async ({ browser }) => 
   await ac.setOffline(true);
   await expect(a.getByText('Reconnecting… your clock keeps running.')).toBeVisible({ timeout: 30_000 });
   await move(b, 'b8', 'c6');
-  await sees(b, 'Nf3  Nc6');
+  await sees(b, 'Nc6');
   await ac.setOffline(false);
-  await sees(a, 'Nf3  Nc6');
+  await sees(a, 'Nc6');
   await expect(a.getByText('Your move.')).toBeVisible();
   await move(a, 'f1', 'c4');
   await sees(b, 'Bc4');
@@ -63,7 +63,7 @@ test('a game survives a connection that keeps dropping', async ({ browser }) => 
   await flap(bc);
   await expect(b.getByText('Your move.')).toBeVisible({ timeout: 30_000 });
   await move(b, 'g8', 'f6');
-  await sees(a, 'Bc4  Nf6');
+  await sees(a, 'Nf6');
   await flap(ac);
   await expect(a.getByText('Your move.')).toBeVisible({ timeout: 30_000 });
   await move(a, 'd2', 'd3');
