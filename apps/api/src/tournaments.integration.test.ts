@@ -193,8 +193,8 @@ describe.skipIf(!url)('tournament management (integration)', () => {
     const detail = await as('admin').get(`/api/tournaments/${id}`);
     expect(detail.body.timeControl).toEqual({ white: 180, black: 180, increment: 2 });
     const [a, b] = detail.body.schedule;
-    // A 10-minute slot (3+0) plus the 10-minute gap between rounds.
-    expect(Date.parse(b.startsAt) - Date.parse(a.startsAt)).toBe(20 * 60_000);
+    // A 10-minute slot (3+2) plus the 1-minute gap between rounds.
+    expect(Date.parse(b.startsAt) - Date.parse(a.startsAt)).toBe(11 * 60_000);
     // Fixed once registration is open.
     const patch = await as('admin').patch(`/api/admin/tournaments/${id}`, { timeControl: { minutes: 10, increment: 0 }, reason: 'change' });
     expect(patch.status).toBe(409);

@@ -130,7 +130,7 @@ export function AdminPage() {
         </label>
         <div className="grid grid-cols-2 gap-3">
           <label className={label}><span>Max players</span>
-            <input id="t-max" type="number" min={4} max={1024} className={input} value={form.maxParticipants} onChange={(e) => setForm({ ...form, maxParticipants: Number(e.target.value) })} />
+            <NumberInput id="t-max" min={4} max={1024} className={input} value={form.maxParticipants} onValue={(n) => setForm((f) => ({ ...f, maxParticipants: n }))} />
           </label>
           <label className={label}><span>League rounds</span>
             <input id="t-rounds" type="number" min={1} max={12} placeholder="Auto" className={input} value={form.leagueRounds} onChange={(e) => setForm({ ...form, leagueRounds: e.target.value })} />
@@ -157,15 +157,15 @@ export function AdminPage() {
           {customTc && (
             <div className="reveal grid grid-cols-2 gap-3">
               <label className={label}><span>Minutes each</span>
-                <input id="t-minutes" type="number" min={1} max={90} step={0.5} className={input} value={form.minutes} onChange={(e) => setForm({ ...form, minutes: Number(e.target.value) })} />
+                <NumberInput id="t-minutes" min={1} max={90} step={0.5} className={input} value={form.minutes} onValue={(n) => setForm((f) => ({ ...f, minutes: n }))} />
               </label>
               <label className={label}><span>Increment (seconds)</span>
-                <input id="t-inc" type="number" min={0} max={60} className={input} value={form.increment} onChange={(e) => setForm({ ...form, increment: Number(e.target.value) })} />
+                <NumberInput id="t-inc" min={0} max={60} className={input} value={form.increment} onValue={(n) => setForm((f) => ({ ...f, increment: n }))} />
               </label>
             </div>
           )}
           <p className="text-xs text-muted">
-            {form.minutes}+{form.increment}: each round gets a {sessionMinutesFor({ white: form.minutes * 60, black: form.minutes * 60, increment: form.increment })}-minute slot. Rounds are 10 minutes apart (1 minute between knockout games) and start early when the previous round ends early.
+            {form.minutes}+{form.increment}: each round gets a {sessionMinutesFor({ white: form.minutes * 60, black: form.minutes * 60, increment: form.increment })}-minute slot. Games are 1 minute apart, with a 10-minute break before the knockout, and start early when the previous one ends early.
           </p>
         </fieldset>
         <button className={btnPrimary} disabled={busy}>Create draft</button>
@@ -213,5 +213,31 @@ export function AdminPage() {
         <FairPlayAdmin />
       </section>
     </div>
+  );
+}
+
+/**
+ * A number box that can be cleared while typing. Keeping the number itself
+ * in the input made an emptied box show 0, which then stayed in front of
+ * whatever was typed next ("087").
+ */
+function NumberInput({ value, onValue, ...props }: { value: number; onValue: (n: number) => void } & Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'type'>) {
+  const [text, setText] = useState(String(value));
+  useEffect(() => {
+    // Follow outside changes (a preset picked), but not our own edits.
+    setText((t) => (t !== '' && Number(t) === value ? t : String(value)));
+  }, [value]);
+  return (
+    <input
+      {...props}
+      type="number"
+      inputMode="decimal"
+      required
+      value={text}
+      onChange={(e) => {
+        setText(e.target.value);
+        if (e.target.value !== '' && Number.isFinite(Number(e.target.value))) onValue(Number(e.target.value));
+      }}
+    />
   );
 }

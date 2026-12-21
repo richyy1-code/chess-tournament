@@ -71,8 +71,10 @@ export const RULES = {
   reconnectSeconds: 60,
   /** Gap between games of the same round (knockout games 1 to 3 and Armageddon). */
   gameGapMinutes: 1,
-  /** Gap between one round and the next, counted from when the last game ends. */
-  roundGapMinutes: 10,
+  /** Gap between one round and the next (league rounds, knockout rounds), counted from when the last game ends. */
+  roundGapMinutes: 1,
+  /** The one long break: between the end of the league and the knockout. */
+  knockoutBreakMinutes: 10,
   minParticipants: 4,
   knockoutGamesPerMatch: 3,
 } as const;

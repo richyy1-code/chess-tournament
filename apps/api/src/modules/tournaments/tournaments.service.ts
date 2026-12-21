@@ -18,7 +18,7 @@ export const DEFAULT_SETTINGS: TournamentSettings = {
   sessionMinutes: RULES.sessionMinutes,
   bufferMinutes: RULES.bufferMinutes,
   tiebreakReserveMinutes: 15,
-  breakBeforeKnockoutMinutes: RULES.roundGapMinutes,
+  breakBeforeKnockoutMinutes: RULES.knockoutBreakMinutes,
   roundGapMinutes: RULES.roundGapMinutes,
   gameGapMinutes: RULES.gameGapMinutes,
 };
@@ -28,6 +28,7 @@ export function gapsFor(t: Pick<TournamentRow, 'settings'>) {
   return {
     roundGapMs: (t.settings.roundGapMinutes ?? RULES.roundGapMinutes) * 60_000,
     gameGapMs: (t.settings.gameGapMinutes ?? RULES.gameGapMinutes) * 60_000,
+    knockoutBreakMs: (t.settings.breakBeforeKnockoutMinutes ?? RULES.knockoutBreakMinutes) * 60_000,
   };
 }
 
@@ -58,7 +59,7 @@ export function planFor(t: Pick<TournamentRow, 'leagueRounds' | 'startsAt' | 'se
     knockoutRounds: r.knockout,
     sessionMinutes: t.settings.sessionMinutes,
     tiebreakReserveMinutes: t.settings.tiebreakReserveMinutes,
-    breakBeforeKnockoutMinutes: t.settings.roundGapMinutes ?? RULES.roundGapMinutes,
+    breakBeforeKnockoutMinutes: t.settings.breakBeforeKnockoutMinutes ?? RULES.knockoutBreakMinutes,
     roundGapMinutes: t.settings.roundGapMinutes ?? RULES.roundGapMinutes,
     gameGapMinutes: t.settings.gameGapMinutes ?? RULES.gameGapMinutes,
   });
@@ -255,11 +256,11 @@ export async function relayoutOpenTournaments(db: Db) {
       const t = await lockTournament(tx, t0.id);
       if (t.status !== 'draft' && t.status !== 'registration_open') return;
       const settings = { ...t.settings };
-      // Older tournaments: adopt the current gaps.
-      if (settings.roundGapMinutes === undefined || settings.gameGapMinutes === undefined) {
+      // Not started yet: adopt the current gaps.
+      if (settings.roundGapMinutes !== RULES.roundGapMinutes || settings.gameGapMinutes !== RULES.gameGapMinutes || settings.breakBeforeKnockoutMinutes !== RULES.knockoutBreakMinutes) {
         settings.roundGapMinutes = RULES.roundGapMinutes;
         settings.gameGapMinutes = RULES.gameGapMinutes;
-        settings.breakBeforeKnockoutMinutes = RULES.roundGapMinutes;
+        settings.breakBeforeKnockoutMinutes = RULES.knockoutBreakMinutes;
         await tx.update(tournaments).set({ settings }).where(eq(tournaments.id, t.id));
       }
       if (t.status === 'draft') return;
