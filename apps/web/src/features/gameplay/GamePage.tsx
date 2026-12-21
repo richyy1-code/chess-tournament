@@ -15,7 +15,7 @@ import { useGameSocket } from './useGameSocket.ts';
 import { ChatPanel } from './ChatPanel.tsx';
 import { Material, materialBalance } from './Material.tsx';
 import { NextGame } from './NextGame.tsx';
-import { buzzEnd, buzzMove, buzzStart, hapticsOn, setHapticsOn } from './haptics.ts';
+import { buzzEnd, buzzMove, buzzStart, canVibrate, hapticsOn, setHapticsOn } from './haptics.ts';
 import { TERMINATION, loserOf, outcomeFor } from './outcome.ts';
 
 
@@ -223,10 +223,12 @@ export function GamePage() {
           ) : (
             <span className="ml-auto" />
           )}
-          <button className={`${btn} h-10 w-10 shrink-0 px-0 [&_svg]:shrink-0`} aria-label={haptics ? 'Turn move vibrations off' : 'Turn move vibrations on'} aria-pressed={haptics}
-            onClick={() => { setHapticsOn(!haptics); setHaptics(!haptics); }}>
-            {haptics ? <Vibrate className="size-4" /> : <VibrateOff className="size-4" />}
-          </button>
+          {canVibrate() && (
+            <button className={`${btn} h-10 w-10 shrink-0 px-0 [&_svg]:shrink-0`} aria-label={haptics ? 'Turn move vibrations off' : 'Turn move vibrations on'} aria-pressed={haptics}
+              onClick={() => { setHapticsOn(!haptics); setHaptics(!haptics); }}>
+              {haptics ? <Vibrate className="size-4" /> : <VibrateOff className="size-4" />}
+            </button>
+          )}
         </div>
         {browsing && <p role="status" className="-mt-1 text-sm text-muted">Looking at move {shown} of {total}{live ? '. The game carries on; your clock keeps running.' : '.'}</p>}
       </div>

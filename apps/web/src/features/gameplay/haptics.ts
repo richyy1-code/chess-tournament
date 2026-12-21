@@ -1,15 +1,17 @@
 /**
  * Soft vibrations for moves and the end of a game. No sound at all.
  *
- * Android browsers have the Vibration API. iPhone Safari doesn't, but
- * Safari 18+ gives a light haptic tap when a switch control is toggled,
- * so a hidden switch is toggled once per pulse there. iPhones can't vary
- * the strength or length, only the number of taps. Phones may ignore
- * vibrations until the person has tapped the page once, and iPhones may
- * skip taps that don't come straight from a touch (your opponent's move).
+ * Uses the Vibration API, which Android browsers have. iPhone Safari has
+ * no way for a page to vibrate (its only haptic is the user's own tap on a
+ * switch control), so on iPhone this does nothing and the toggle is hidden.
  */
 
 const KEY = 'haptics';
+
+/** Whether this device can vibrate at all (Android yes, iPhone no). */
+export function canVibrate() {
+  return typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
+}
 
 export function hapticsOn() {
   return localStorage.getItem(KEY) !== 'off';
@@ -17,24 +19,6 @@ export function hapticsOn() {
 
 export function setHapticsOn(on: boolean) {
   localStorage.setItem(KEY, on ? 'on' : 'off');
-}
-
-let iosSwitch: HTMLLabelElement | null = null;
-
-function iosTap() {
-  if (!iosSwitch) {
-    const label = document.createElement('label');
-    label.setAttribute('aria-hidden', 'true');
-    label.style.cssText = 'position:fixed;left:-9999px;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none';
-    const input = document.createElement('input');
-    input.type = 'checkbox';
-    input.setAttribute('switch', '');
-    input.tabIndex = -1;
-    label.appendChild(input);
-    document.body.appendChild(label);
-    iosSwitch = label;
-  }
-  iosSwitch.click();
 }
 
 /** Pulse pattern in ms: on, off, on, … */
@@ -57,21 +41,9 @@ export type Buzz = keyof typeof PATTERNS;
 
 function buzz(kind: Buzz) {
   if (typeof window === 'undefined' || !hapticsOn()) return;
-  const pattern = PATTERNS[kind];
+  if (!canVibrate()) return;
   try {
-    if (typeof navigator.vibrate === 'function') {
-      navigator.vibrate([...pattern]);
-      return;
-    }
-    // iPhone: one tap per pulse, spaced like the pattern.
-    let at = 0;
-    pattern.forEach((len, i) => {
-      if (i % 2 === 0) {
-        if (at === 0) iosTap();
-        else setTimeout(iosTap, at);
-      }
-      at += len;
-    });
+    navigator.vibrate([...PATTERNS[kind]]);
   } catch {
     // Vibration is a nicety; never let it break a move.
   }
