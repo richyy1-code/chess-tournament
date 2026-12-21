@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { buzzFor, PATTERNS } from './haptics.ts';
-import { outcomeFor } from './outcome.ts';
+import { loserOf, outcomeFor } from './outcome.ts';
 import type { GameView } from '@ct/shared-types';
 
 describe('vibrations', () => {
@@ -17,7 +17,7 @@ describe('vibrations', () => {
   });
 });
 
-describe('game over card', () => {
+describe('game over outcome', () => {
   const view = (over: Partial<GameView>) =>
     ({ white: { username: 'alice' }, black: { username: 'bob' }, kind: 'league', status: 'completed', ...over }) as GameView;
 
@@ -33,5 +33,15 @@ describe('game over card', () => {
     expect(outcomeFor(v, 'black').outcome).toBe('win');
     expect(outcomeFor(v, 'white').outcome).toBe('loss');
     expect(outcomeFor(view({ result: '1/2-1/2', termination: 'stalemate' }), 'white')).toMatchObject({ outcome: 'draw', detail: 'By stalemate.' });
+  });
+});
+
+describe('fallen king', () => {
+  it('is the loser, and nobody on a normal draw', () => {
+    expect(loserOf({ status: 'completed', result: '1-0', kind: 'league' })).toBe('black');
+    expect(loserOf({ status: 'completed', result: '0-1', kind: 'league' })).toBe('white');
+    expect(loserOf({ status: 'completed', result: '1/2-1/2', kind: 'league' })).toBeNull();
+    expect(loserOf({ status: 'completed', result: '1/2-1/2', kind: 'armageddon' })).toBe('white');
+    expect(loserOf({ status: 'in_progress', result: '*', kind: 'league' })).toBeNull();
   });
 });

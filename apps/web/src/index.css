@@ -115,27 +115,23 @@ h1 { font-weight: 600; }
   box-shadow: 0 0 0 2px var(--color-brass);
 }
 
-/* Game over: the card drops onto the board with a spring; a win's trophy bounces. */
-@keyframes game-over-in { from { opacity: 0; } to { opacity: 1; } }
-@keyframes game-over-card {
-  0% { transform: translateY(-18px) scale(0.85); opacity: 0; }
-  60% { transform: translateY(2px) scale(1.03); opacity: 1; }
-  100% { transform: none; }
+/* Game over: the losing king tips over onto its side. Chessground places pieces with
+   `transform`, so the king's picture is drawn by a ::before that can turn on its own. */
+cg-board piece.king { background-size: 0 0; }
+cg-board piece.king::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: inherit;
+  background-size: cover;
+  transition: rotate 700ms var(--ease-spring), translate 700ms var(--ease-spring);
 }
-@keyframes trophy {
-  0%, 100% { transform: rotate(0) scale(1); }
-  20% { transform: rotate(-12deg) scale(1.15); }
-  40% { transform: rotate(10deg) scale(1.15); }
-  60% { transform: rotate(-6deg) scale(1.05); }
-  80% { transform: rotate(3deg) scale(1); }
-}
-.game-over { animation: game-over-in 250ms ease both; transition: opacity 300ms ease; }
-.game-over-leave { opacity: 0; }
-.game-over-card { animation: game-over-card 550ms var(--ease-spring) both; }
-.trophy { animation: trophy 900ms 350ms ease both; }
+[data-fallen='white'] cg-board piece.king.white::before,
+[data-fallen='black'] cg-board piece.king.black::before { rotate: 90deg; translate: 0 6%; }
 
 @media (prefers-reduced-motion: reduce) {
-  .reveal, .stagger > *, .pulse-confirm, .game-over, .game-over-card, .trophy { animation: none; }
+  .reveal, .stagger > *, .pulse-confirm { animation: none; }
+  cg-board piece.king::before { transition: none; }
   .swap-icon > * { transition: none; }
   .expand { transition: none; }
 }

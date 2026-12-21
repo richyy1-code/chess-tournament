@@ -16,8 +16,7 @@ import { ChatPanel } from './ChatPanel.tsx';
 import { Material, materialBalance } from './Material.tsx';
 import { NextGame } from './NextGame.tsx';
 import { buzzEnd, buzzMove, buzzStart, hapticsOn, setHapticsOn } from './haptics.ts';
-import { Confetti, GameOverCard } from './GameOver.tsx';
-import { TERMINATION, outcomeFor } from './outcome.ts';
+import { TERMINATION, loserOf, outcomeFor } from './outcome.ts';
 
 
 /** Plain words for moves the server turned down; the board is redrawn from its position. */
@@ -85,15 +84,13 @@ export function GamePage() {
     seen.current = total;
   }, [g.view, total]);
 
-  // The start of the game gets a vibration. The end of a game you had open: a vibration, a card on the board, and confetti for a win.
+  // The start of the game gets a vibration, and so does the end of a game you had open.
   const lastStatus = useRef<string | null>(null);
-  const [over, setOver] = useState<ReturnType<typeof outcomeFor> | null>(null);
   useEffect(() => {
     const status = g.view?.status ?? null;
     if (status === 'in_progress' && lastStatus.current === 'scheduled') buzzStart();
     if (g.view && lastStatus.current === 'in_progress' && status === 'completed') {
       const o = outcomeFor(g.view, g.color ?? null);
-      setOver(o);
       setPly(null);
       // Not cleared on re-render: the view updates again within moments.
       setTimeout(() => buzzEnd(o.outcome), 250);
@@ -196,12 +193,11 @@ export function GamePage() {
 
   return (
     <div className="flex flex-wrap items-start justify-center gap-6">
-      {over?.outcome === 'win' && <Confetti />}
       <div className="flex w-[min(92vw,600px,calc(100dvh-15rem))] min-w-72 flex-col gap-3">
         <Clock view={v} side={top} skew={g.skew} label={v[top].username} extra={<Material balance={balance} side={top} />} />
-        <div className="relative">
+        {/* At the end, the loser's king tips over (only on the final position). */}
+        <div className="relative" data-fallen={(!browsing && loserOf(v)) || undefined}>
           <Board config={config} />
-          {over && <GameOverCard {...over} onClose={() => setOver(null)} />}
           {pending && (
             <PromotionPicker
               color={g.color!}
