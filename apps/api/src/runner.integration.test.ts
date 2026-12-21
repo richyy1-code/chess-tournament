@@ -360,6 +360,29 @@ describe.skipIf(!url)('tournament runner (integration): a full tournament with n
     x.hub.close();
   });
 
+  it('a league game neither player turned up for counts as a loss for both, with no admin step', async () => {
+    const x = await setup('noshow');
+    x.clock.now = x.start - 30 * MIN;
+    await x.runner.tick();
+    x.clock.now = x.start;
+    await x.runner.tick();
+    const [gone, played] = (await x.tGames()).filter((g) => g.game.status === 'in_progress');
+    // Nobody came back within the window: the server ends it as abandoned with no result.
+    await x.hub.abort(gone.game.id);
+    await db.update(schema.games).set({ termination: 'abandoned' }).where(eq(schema.games.id, gone.game.id));
+    await x.hub.resign(played.game.id, played.game.whitePlayerId);
+    await x.runner.tick();
+    // Settled already: not waiting for an admin, and round 2 is paired.
+    expect((await abortedTournamentGames(db)).map((g) => g.id)).not.toContain(gone.game.id);
+    expect((await x.tGames()).filter((g) => g.round.roundNumber === 2 && g.round.type === 'league')).toHaveLength(2);
+    const table = await db.select().from(schema.standings).where(eq(schema.standings.tournamentId, x.t.id));
+    for (const id of [gone.game.whitePlayerId, gone.game.blackPlayerId]) {
+      expect(table.find((r) => r.playerId === id)).toMatchObject({ points: 0, gamesPlayed: 1 });
+    }
+    expect(table.every((r) => r.gamesPlayed === 1)).toBe(true);
+    x.hub.close();
+  });
+
   it('a knockout match with an aborted game waits for an admin result, then carries on', async () => {
     const x = await setup('settle');
     const step = async () => {

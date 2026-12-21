@@ -30,6 +30,7 @@ const MOVE_ERRORS: Record<string, string> = {
 };
 
 function resultText(v: GameView) {
+  if (v.status === 'aborted' && v.kind === 'league' && v.termination === 'abandoned') return 'Neither player turned up. It counts as a loss for both.';
   if (v.status === 'aborted') return 'Game aborted. An admin will review it.';
   const how = v.termination ? ` ${TERMINATION[v.termination]}` : '';
   if (v.result === '1-0') return `${v.white.username} wins${how}.`;

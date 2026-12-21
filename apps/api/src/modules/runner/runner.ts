@@ -15,6 +15,9 @@ type T = typeof tournaments.$inferSelect;
 type Round = typeof tournamentRounds.$inferSelect;
 
 const SYSTEM = 'Automatic (tournament runner)';
+
+/** Both players were away when the reconnection window ran out. */
+export const isDoubleForfeit = (g: { status: string | null; termination: string | null }) => g.status === 'aborted' && g.termination === 'abandoned';
 /** A game created after its slot has begun starts this long from now, so players can get to the board. */
 export const LATE_START_LEAD_MS = 3 * 60_000;
 /** The pause between the last league game and the first knockout game (spec: 10-minute break). */
@@ -184,13 +187,17 @@ export class TournamentRunner {
 
   private async leagueHistory(tx: Tx | Db, tournamentId: string): Promise<LeagueGame[]> {
     const rows = await tx
-      .select({ round: tournamentRounds.roundNumber, white: pairings.whitePlayerId, black: pairings.blackPlayerId, result: games.result, status: games.status })
+      .select({ round: tournamentRounds.roundNumber, white: pairings.whitePlayerId, black: pairings.blackPlayerId, result: games.result, status: games.status, termination: games.termination })
       .from(pairings)
       .innerJoin(tournamentRounds, eq(tournamentRounds.id, pairings.roundId))
       .leftJoin(games, eq(games.pairingId, pairings.id))
       .where(and(eq(tournamentRounds.tournamentId, tournamentId), eq(tournamentRounds.type, 'league')));
-    // Aborted games (both players vanished) count as unplayed until an admin sets a result.
-    return rows.map((r) => ({ round: r.round, white: r.white, black: r.black, result: (r.status === 'completed' ? r.result : '*') as GameResult }));
+    // A league game neither player turned up for (or both left) is a double forfeit: a loss for both.
+    return rows.map((r) => ({
+      round: r.round, white: r.white, black: r.black,
+      result: (r.status === 'completed' ? r.result : '*') as GameResult,
+      doubleForfeit: isDoubleForfeit(r),
+    }));
   }
 
   private async recomputeStandings(tx: Tx, tournamentId: string) {

@@ -54,6 +54,16 @@ export function buildRecords(players: Player[], games: LeagueGame[]): Map<Player
       r.colors += '-';
       continue;
     }
+    if (g.doubleForfeit) {
+      // A loss for both: on record as played, no points, no opponent for tiebreaks.
+      const w = get(g.white);
+      const b = get(g.black);
+      w.gamesPlayed++;
+      b.gamesPlayed++;
+      w.colors += 'w';
+      b.colors += 'b';
+      continue;
+    }
     if (g.result === '*') continue;
     const w = get(g.white);
     const b = get(g.black);
@@ -71,7 +81,7 @@ export function buildRecords(players: Player[], games: LeagueGame[]): Map<Player
   }
   // Tiebreaks need everyone's final points, so compute them in a second pass.
   for (const g of ordered) {
-    if (g.black === null || g.result === '*') continue;
+    if (g.black === null || g.result === '*' || g.doubleForfeit) continue;
     const w = get(g.white);
     const b = get(g.black);
     const pts = pointsFor(g.result);

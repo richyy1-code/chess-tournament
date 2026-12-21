@@ -105,7 +105,8 @@ The runner enforces these whatever happens to the clock or the network:
 - A tournament game never starts while either player is still in another tournament game (if another event's game overran, this one waits).
 - Games start only while their tournament is running. Cancelling a tournament calls off scheduled games and stops live ones.
 - If disqualifications leave fewer than two players in the league, the tournament ends. If they leave two or three, the top two play a final.
-- A game abandoned by both players has no result until an admin sets one on the admin page. A knockout match waits for that.
+- A **league** game neither player turns up for (or both leave) is a **double forfeit**: it counts as played and lost by both (0 points each, no tiebreak credit), settled automatically, so everyone has the same number of league games on record.
+- A **knockout** game abandoned by both players has no result until an admin sets one on the admin page. The match waits for that.
 
 ### Conflicts across tournaments
 

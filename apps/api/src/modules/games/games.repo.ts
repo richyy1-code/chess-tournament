@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, ne, or } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, ne, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { schema, type Db } from '@ct/database';
 import { DomainError } from '../../lib/errors.ts';
@@ -94,7 +94,11 @@ export async function abortedTournamentGames(db: Db) {
     .innerJoin(pairings, eq(pairings.id, games.pairingId))
     .innerJoin(tournamentRounds, eq(tournamentRounds.id, pairings.roundId))
     .innerJoin(tournaments, eq(tournaments.id, tournamentRounds.tournamentId))
-    .where(and(eq(games.status, 'aborted'), inArray(tournaments.status, ['league', 'knockout'])))
+    // League no-shows are settled automatically as a loss for both; knockout ones need an admin.
+    .where(and(
+      eq(games.status, 'aborted'), inArray(tournaments.status, ['league', 'knockout']),
+      sql`not (${games.kind} = 'league' and coalesce(${games.termination}::text, '') = 'abandoned')`,
+    ))
     .orderBy(asc(games.endedAt));
 }
 
