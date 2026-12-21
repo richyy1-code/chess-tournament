@@ -141,6 +141,15 @@ With `DEV_AUTH=true` (refused when `NODE_ENV=production`), `Authorization: Beare
 
 Every new notification also goes, through Web Push, to each device the player turned it on for, so it shows on their phone or computer even when the site is closed. This needs `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` on the API (generate once with `npx web-push generate-vapid-keys`). On iPhone and iPad, browsers only allow it once the site is added to the Home Screen.
 
+| Method | Path | Body / response |
+|---|---|---|
+| GET | `/api/me/email` | `{ available, on, email }`: whether the server sends email, and the player's choice |
+| PUT | `/api/me/email` | `{ on: boolean }`. Turns announcement emails on or off for this account |
+| GET | `/api/admin/announcements` | Admin. `{ available, recipients, remainingToday }` |
+| POST | `/api/admin/announcements` | Admin. `{ subject, message, test? }` → `{ sent, failed, overLimit }`. Emails the announcement to every player with email on (or only to the admin with `test: true`). Audited |
+
+Email is for announcements an admin writes and sends from the admin page, plus one automatic reminder: an hour before a tournament starts, each registered player is emailed (and gets an in-app notice) with the start time in their own time zone. It goes through Brevo's transactional API and needs `BREVO_API_KEY` and `EMAIL_FROM` (a sender verified in Brevo) on the API. `EMAIL_DAILY_LIMIT` (default 280) caps a UTC day under Brevo's free 300; players over the cap are reported so the admin can send again the next day. Test addresses (`.local`, `.test`, `example.com`) are skipped.
+
 ## Rate limits
 
 Per client address, on every `/api/*` route except `/api/health`: 300 requests a minute, and 60 writes (POST, PUT, PATCH, DELETE) a minute. Over the limit: `429 { error: "rate_limited" }` with `RateLimit` headers. JSON bodies are capped at 32 KB (`413 too_large`).

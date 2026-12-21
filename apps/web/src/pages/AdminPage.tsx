@@ -4,6 +4,7 @@ import { Link } from 'react-router';
 import { api, errorText } from '../lib/api.ts';
 import { FairPlayAdmin } from '../features/fairplay/FairPlayAdmin.tsx';
 import { UnsettledGames } from '../features/games/UnsettledGames.tsx';
+import { AnnouncementForm } from '../features/notifications/AnnouncementForm.tsx';
 import { btn, btnDanger, btnPrimary, input, label } from '../components/ui.ts';
 import { StatusChip } from '../features/tournaments/StatusChip.tsx';
 import { useSession } from '../features/authentication/auth.tsx';
@@ -170,6 +171,7 @@ export function AdminPage() {
         <button className={btnPrimary} disabled={busy}>Create draft</button>
         {msg && <p role="status" className={msg.ok ? 'text-emerald-700' : 'text-rose-700'}>{msg.text}</p>}
       </form>
+      <AnnouncementForm />
       </div>
 
       <section>

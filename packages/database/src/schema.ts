@@ -37,6 +37,8 @@ export const users = pgTable('users', {
   email: text('email').notNull().unique(),
   username: text('username').notNull().unique(),
   role: userRole('role').notNull().default('player'),
+  /** Email the player about their games and tournaments (they can turn it off). */
+  emailNotifications: boolean('email_notifications').notNull().default(true),
   createdAt: createdAt(),
   updatedAt: ts('updated_at').notNull().defaultNow(),
 });

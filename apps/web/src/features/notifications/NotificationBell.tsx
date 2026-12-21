@@ -145,9 +145,43 @@ export function NotificationBell() {
               </li>
             ))}
           </ul>
+          <EmailRow token={s.token} />
           <DeviceRow state={device} message={deviceMsg} onToggle={() => void toggleDevice()} />
         </div>
       )}
+    </div>
+  );
+}
+
+type EmailState = { available: boolean; on: boolean; email: string | null };
+
+/** Announcement and tournament-reminder emails on or off for this account (shown only when the server can send email). */
+function EmailRow({ token }: { token: () => Promise<string | null> }) {
+  const [st, setSt] = useState<EmailState | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  useEffect(() => {
+    api<EmailState>('/api/me/email', { token }).then(setSt).catch(() => undefined);
+  }, [token]);
+  if (!st?.available) return null;
+  const toggle = async () => {
+    setBusy(true);
+    setMsg(null);
+    try {
+      setSt(await api<EmailState>('/api/me/email', { method: 'PUT', token, body: { on: !st.on } }));
+    } catch (e) {
+      setMsg(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="border-t border-line px-4 py-3 text-xs text-ink-soft">
+      <p>{st.on ? `Announcements and "tournament starts in an hour" reminders are emailed to ${st.email}.` : 'Emails are off.'}</p>
+      <button onClick={() => void toggle()} disabled={busy} className={`mt-2 h-9 rounded-lg px-3 text-xs font-semibold disabled:opacity-50 ${st.on ? 'border border-line bg-surface text-ink' : 'bg-accent text-paper'}`}>
+        {st.on ? 'Turn off emails' : 'Turn on emails'}
+      </button>
+      {msg && <p role="alert" className="mt-2 text-rose-700">{msg}</p>}
     </div>
   );
 }

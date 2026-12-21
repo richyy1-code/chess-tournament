@@ -18,11 +18,11 @@ type Draft = { userId: string; key: string; message: string; link?: string; at?:
 export class Notifier {
   private db: Db;
   private now: () => number;
-  private push: (userId: string, n: AppNotification) => void;
+  private push: (userId: string, n: AppNotification, key: string | null) => void;
   private timer?: NodeJS.Timeout;
   private running = false;
 
-  constructor(db: Db, opts: { now?: () => number; push?: (userId: string, n: AppNotification) => void } = {}) {
+  constructor(db: Db, opts: { now?: () => number; push?: (userId: string, n: AppNotification, key: string | null) => void } = {}) {
     this.db = db;
     this.now = opts.now ?? Date.now;
     this.push = opts.push ?? (() => {});
@@ -44,6 +44,7 @@ export class Notifier {
       const now = new Date(this.now());
       const since = new Date(this.now() - 60 * MIN);
       const drafts = [
+        ...(await this.startingSoon(now)),
         ...(await this.games(now, since)),
         ...(await this.tournamentNews(since)),
         ...(await this.fairPlay(since)),
@@ -58,8 +59,17 @@ export class Notifier {
     for (let i = 0; i < drafts.length; i += 200) {
       const rows = await this.db.insert(notifications).values(drafts.slice(i, i + 200))
         .onConflictDoNothing({ target: [notifications.userId, notifications.key] }).returning();
-      for (const r of rows) this.push(r.userId, toView(r));
+      for (const r of rows) this.push(r.userId, toView(r), r.key);
     }
+  }
+
+  /** An hour before a tournament begins, each registered player hears about it (also emailed). */
+  private async startingSoon(now: Date): Promise<Draft[]> {
+    const rows = await this.db.select({ id: tournaments.id, name: tournaments.name, startsAt: tournaments.startsAt, playerId: registrations.playerId })
+      .from(tournaments).innerJoin(registrations, eq(registrations.tournamentId, tournaments.id))
+      .where(and(inArray(tournaments.status, ['registration_open', 'registration_closed']), eq(registrations.status, 'registered'),
+        gt(tournaments.startsAt, now), lte(tournaments.startsAt, new Date(now.getTime() + 60 * MIN))));
+    return rows.map((r) => ({ userId: r.playerId, key: `t:${r.id}:soon`, message: `${r.name} starts within the hour. Be ready a few minutes early.`, link: `/tournaments/${r.id}`, at: r.startsAt }));
   }
 
   private async games(now: Date, since: Date): Promise<Draft[]> {

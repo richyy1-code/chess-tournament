@@ -12,6 +12,7 @@ import { GameReviewer } from './modules/review/reviewer.ts';
 import { GameChat } from './modules/chat/chat.service.ts';
 import { Notifier } from './modules/notifications/notifier.ts';
 import { WebPush } from './modules/notifications/webpush.ts';
+import { Announcer, brevoTransport } from './modules/notifications/email.ts';
 import { StockfishEngine } from './modules/fairplay/engine.ts';
 import { ensureUser, parseAdminEmails } from './modules/users/users.service.ts';
 import { disabledAuth } from './middleware/auth.ts';
@@ -47,10 +48,19 @@ const push = env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY
   ? new WebPush(db, { publicKey: env.VAPID_PUBLIC_KEY, privateKey: env.VAPID_PRIVATE_KEY, subject: env.VAPID_SUBJECT })
   : undefined;
 if (!push) console.warn('VAPID keys not set: notifications stay in the site, not on devices.');
+// Admin announcements by email through Brevo, when its key and a verified sender are set.
+const announcer = env.BREVO_API_KEY && env.EMAIL_FROM
+  ? new Announcer(db, brevoTransport({ apiKey: env.BREVO_API_KEY, from: env.EMAIL_FROM, fromName: env.EMAIL_FROM_NAME }), { siteUrl: env.SITE_URL, dailyLimit: env.EMAIL_DAILY_LIMIT })
+  : undefined;
+if (!announcer) console.warn('BREVO_API_KEY or EMAIL_FROM not set: email announcements are off.');
 const notifier = new Notifier(db, {
-  push: (userId, n) => {
+  push: (userId, n, key) => {
     io?.to(`user:${userId}`).emit('notify', n);
     void push?.notify(userId, n).catch((e) => console.error('push failed', e));
+    // The only automatic email: a tournament the player is in starts within the hour.
+    if (announcer && key && /^t:.+:soon$/.test(key)) {
+      void announcer.tournamentReminder(userId, n, key.split(':')[1]).catch((e) => console.error('reminder email failed', e));
+    }
   },
 });
 runner = new TournamentRunner(db, hub);
@@ -61,6 +71,7 @@ const reviewer = env.REVIEW_DEPTH > 0 ? new GameReviewer(db, { engine: () => new
 const app = createApp({
   devTools: env.DEV_AUTH,
   push,
+  announcer,
   // Browser tests make many requests from one address, so dev mode is looser.
   limits: env.DEV_AUTH ? { perMinute: 3000, writesPerMinute: 1000 } : {},
   reviewer,
