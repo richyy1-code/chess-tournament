@@ -141,6 +141,13 @@ With `DEV_AUTH=true` (refused when `NODE_ENV=production`), `Authorization: Beare
 
 Every new notification also goes, through Web Push, to each device the player turned it on for, so it shows on their phone or computer even when the site is closed. This needs `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` on the API (generate once with `npx web-push generate-vapid-keys`). On iPhone and iPad, browsers only allow it once the site is added to the Home Screen.
 
+| Method | Path | Body / response |
+|---|---|---|
+| GET | `/api/me/email` | `{ available, on, email }`: whether the server sends email, and the player's choice |
+| PUT | `/api/me/email` | `{ on: boolean }`. Turns email notifications on or off for this account |
+
+Important notices (registration confirmed, game scheduled, game starting in 5 minutes, tournament started or cancelled, qualified or knocked out, champion, fair-play and appeal decisions) are also emailed through Brevo's transactional API. Game-started and single-result notices are not, to keep to about two emails per player per round. This needs `BREVO_API_KEY` and `EMAIL_FROM` (a sender verified in Brevo) on the API. `EMAIL_DAILY_LIMIT` (default 280) stops email for the rest of the UTC day before Brevo's free 300; notices still arrive in the site. Test addresses (`.local`, `.test`, `example.com`) are skipped.
+
 ## Rate limits
 
 Per client address, on every `/api/*` route except `/api/health`: 300 requests a minute, and 60 writes (POST, PUT, PATCH, DELETE) a minute. Over the limit: `429 { error: "rate_limited" }` with `RateLimit` headers. JSON bodies are capped at 32 KB (`413 too_large`).

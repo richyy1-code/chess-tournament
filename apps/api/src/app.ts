@@ -11,6 +11,7 @@ import { adminRouter } from './modules/admin/admin.routes.ts';
 import { ensureUser } from './modules/users/users.service.ts';
 import { playerStats } from './modules/players/players.service.ts';
 import { listNotifications, markRead } from './modules/notifications/notifier.ts';
+import { emailSettings, setEmailSettings } from './modules/notifications/email.ts';
 import { z } from 'zod';
 import { DomainError } from './lib/errors.ts';
 import { optionalUser, requireAdmin, requireUser, type AuthAdapter } from './middleware/auth.ts';
@@ -39,6 +40,8 @@ export interface AppDeps extends HealthDeps {
   devTools?: boolean;
   /** Web Push (when VAPID keys are set). */
   push?: WebPush;
+  /** Whether the server can send email notifications (Brevo configured). */
+  email?: boolean;
   /** Per-IP request limits (server.ts turns them on; tests that need them pass their own). */
   limits?: LimitOptions;
 }
@@ -84,6 +87,16 @@ export function createApp(deps: AppDeps) {
     if (!body.success) return next(new DomainError(400, 'invalid', 'Invalid request'));
     await deps.push?.unsubscribe(req.user!.id, body.data.endpoint);
     res.status(204).end();
+  });
+  // Email notifications: whether the server sends them, and the player's own on/off choice.
+  app.get('/api/me/email', signedIn, async (req, res) => {
+    res.json({ available: !!deps.email, ...(await emailSettings(deps.db, req.user!.id)) });
+  });
+  app.put('/api/me/email', signedIn, async (req, res, next) => {
+    const body = z.object({ on: z.boolean() }).safeParse(req.body ?? {});
+    if (!body.success) return next(new DomainError(400, 'invalid', 'Invalid request'));
+    await setEmailSettings(deps.db, req.user!.id, body.data.on);
+    res.json({ available: !!deps.email, ...(await emailSettings(deps.db, req.user!.id)) });
   });
   app.post('/api/me/notifications/read', signedIn, async (req, res, next) => {
     const ids = z.object({ ids: z.array(z.uuid()).max(100).optional() }).safeParse(req.body ?? {});

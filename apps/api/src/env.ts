@@ -28,6 +28,18 @@ const schema = z.object({
   VAPID_PRIVATE_KEY: optional(z.string().min(20)),
   /** Contact for push services, e.g. mailto:you@example.com or the site URL. */
   VAPID_SUBJECT: z.string().default('https://richyy1-code.github.io/chess-tournament/'),
+  /**
+   * Email notifications through Brevo (free plan: 300 a day). API key from
+   * Brevo > SMTP & API > API keys. EMAIL_FROM must be a sender verified in
+   * Brevo. Without both, notifications stay in the site and on devices.
+   */
+  BREVO_API_KEY: optional(z.string().min(20)),
+  EMAIL_FROM: optional(z.email()),
+  EMAIL_FROM_NAME: z.string().default('Chess Tournament'),
+  /** Stop emailing for the rest of the UTC day after this many (keeps under the free 300). */
+  EMAIL_DAILY_LIMIT: z.coerce.number().int().min(0).default(280),
+  /** The website, for links in emails. */
+  SITE_URL: z.url().default('https://richyy1-code.github.io/chess-tournament'),
   /** Development only: accept "Bearer dev:<name>" instead of Clerk. */
   DEV_AUTH: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
 }).refine((e) => !(e.DEV_AUTH && e.NODE_ENV === 'production'), {
