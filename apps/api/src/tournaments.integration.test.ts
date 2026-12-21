@@ -67,6 +67,9 @@ describe.skipIf(!url)('tournament management (integration)', () => {
     expect((await as('p1').post(`/api/tournaments/${id}/registration`)).body.error).toBe('already_registered');
     const detail = await as('p1').get(`/api/tournaments/${id}`);
     expect(detail.body).toMatchObject({ registered: 3, isRegistered: true });
+    // The list shows the same count.
+    const listed = (await as('p1').get('/api/tournaments')).body.find((t: { id: string }) => t.id === id);
+    expect(listed).toMatchObject({ registered: 3, isRegistered: true });
 
     // Three participants: registration closes but the tournament can't begin (spec §9).
     const closed = await as('admin').post(`/api/admin/tournaments/${id}/close`, reason);

@@ -423,7 +423,10 @@ export async function withdraw(db: Db, playerId: string, id: string) {
 
 // ---------- reads ----------
 
-const registeredCount = sql<number>`(select count(*)::int from ${registrations} r where r.tournament_id = ${tournaments.id} and r.status = 'registered')`;
+// Drizzle writes a column in a one-table select without its table name, and inside
+// these subqueries a bare "id" would mean r.id. Name the outer table explicitly.
+const outerId = sql.raw('"tournaments"."id"');
+const registeredCount = sql<number>`(select count(*)::int from ${registrations} r where r.tournament_id = ${outerId} and r.status = 'registered')`;
 
 export async function listTournaments(db: Db, opts: { includeDrafts: boolean; playerId?: string }) {
   const rows = await db
@@ -434,7 +437,7 @@ export async function listTournaments(db: Db, opts: { includeDrafts: boolean; pl
       timeControl: sql<TimeControl>`${tournaments.settings}->'timeControl'`,
       registered: registeredCount,
       isRegistered: opts.playerId
-        ? sql<boolean>`exists(select 1 from ${registrations} r where r.tournament_id = ${tournaments.id} and r.player_id = ${opts.playerId} and r.status = 'registered')`
+        ? sql<boolean>`exists(select 1 from ${registrations} r where r.tournament_id = ${outerId} and r.player_id = ${opts.playerId} and r.status = 'registered')`
         : sql<boolean>`false`,
     })
     .from(tournaments)
