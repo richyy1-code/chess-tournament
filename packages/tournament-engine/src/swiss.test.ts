@@ -132,6 +132,17 @@ describe('standings and qualification', () => {
     expect(s.every((r) => r.points === 0)).toBe(true);
   });
 
+  it('counts a double forfeit as a played game lost by both', () => {
+    const s = computeStandings(mkPlayers(4), [
+      { round: 1, white: 'p001', black: 'p002', result: '*', doubleForfeit: true },
+      { round: 1, white: 'p003', black: 'p004', result: '1-0' },
+    ]);
+    expect(s.find((r) => r.id === 'p001')).toMatchObject({ points: 0, gamesPlayed: 1, wins: 0, opponents: [] });
+    expect(s.find((r) => r.id === 'p002')).toMatchObject({ points: 0, gamesPlayed: 1 });
+    // No tiebreak credit from a game nobody played.
+    expect(s.find((r) => r.id === 'p001')!.buchholz).toBe(0);
+  });
+
   it('twenty participants give eight qualifiers', () => {
     const { players, games } = simulate(20, 7);
     const q = selectQualifiers(players, games);

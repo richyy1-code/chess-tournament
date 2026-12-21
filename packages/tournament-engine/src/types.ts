@@ -15,6 +15,8 @@ export interface LeagueGame {
   black: PlayerId | null;
   /** Ignored for byes. */
   result: GameResult;
+  /** Neither player turned up: counts as played, and lost, for both (no points). */
+  doubleForfeit?: boolean;
 }
 
 export interface Pairing {
