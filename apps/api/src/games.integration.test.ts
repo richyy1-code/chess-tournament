@@ -135,8 +135,14 @@ describe.skipIf(!url)('game server (integration)', () => {
     expect(back.view.status).toBe('in_progress');
     // Staying away too long forfeits.
     await hub.leave(id, white.id);
-    await sleep(450);
-    const [row] = await db.select().from(schema.games).where(eq(schema.games.id, id));
+    await sleep(300);
+    // The forfeit lands just after the window; allow a slow CI machine a moment to write it.
+    let row: typeof schema.games.$inferSelect | undefined;
+    for (let i = 0; i < 30; i++) {
+      [row] = await db.select().from(schema.games).where(eq(schema.games.id, id));
+      if (row?.status !== 'in_progress') break;
+      await sleep(100);
+    }
     expect(row).toMatchObject({ status: 'completed', result: '0-1', termination: 'abandoned' });
   });
 

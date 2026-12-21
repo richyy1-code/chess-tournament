@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { playMoveSound } from '../features/gameplay/sound.ts';
+import { playEndSound, playMoveSound } from '../features/gameplay/sound.ts';
 import type { Config } from 'chessground/config';
 import type { Key } from 'chessground/types';
 import { Board } from '../features/gameplay/Board.tsx';
@@ -21,6 +21,12 @@ export function PlayPage() {
     if (g.history.length > count.current) playMoveSound(g.history.at(-1));
     count.current = g.history.length;
   }, [g.history]);
+  // A chime when the game ends on the board (mate, stalemate, a drawn position).
+  const wasOver = useRef(g.over);
+  useEffect(() => {
+    if (g.over && !wasOver.current) setTimeout(() => playEndSound(g.inCheck ? 'win' : 'draw'), 250);
+    wasOver.current = g.over;
+  }, [g.over, g.inCheck]);
 
   const config = useMemo<Config>(
     () => ({

@@ -15,13 +15,10 @@ import { useGameSocket } from './useGameSocket.ts';
 import { ChatPanel } from './ChatPanel.tsx';
 import { Material, materialBalance } from './Material.tsx';
 import { NextGame } from './NextGame.tsx';
-import { playMoveSound, setSoundOn, soundOn } from './sound.ts';
+import { playEndSound, playMoveSound, setSoundOn, soundOn } from './sound.ts';
+import { Confetti, GameOverCard } from './GameOver.tsx';
+import { TERMINATION, outcomeFor } from './outcome.ts';
 
-const TERMINATION: Record<string, string> = {
-  checkmate: 'by checkmate', resignation: 'by resignation', timeout: 'on time', stalemate: 'by stalemate',
-  draw_agreement: 'by agreement', repetition: 'by repetition', insufficient_material: 'by insufficient material',
-  fifty_move: 'by the 50-move rule', abandoned: 'by abandonment', admin_decision: 'by administrator decision',
-};
 
 /** Plain words for moves the server turned down; the board is redrawn from its position. */
 const MOVE_ERRORS: Record<string, string> = {
@@ -88,6 +85,21 @@ export function GamePage() {
     if (seen.current !== null && total > seen.current) playMoveSound(g.view.san[total - 1]);
     seen.current = total;
   }, [g.view, total]);
+
+  // The end of a game you had open: a sound, a card on the board, and confetti for a win.
+  const lastStatus = useRef<string | null>(null);
+  const [over, setOver] = useState<ReturnType<typeof outcomeFor> | null>(null);
+  useEffect(() => {
+    const status = g.view?.status ?? null;
+    if (g.view && lastStatus.current === 'in_progress' && status === 'completed') {
+      const o = outcomeFor(g.view, g.color ?? null);
+      setOver(o);
+      setPly(null);
+      // Not cleared on re-render: the view updates again within moments.
+      setTimeout(() => playEndSound(o.outcome), 250);
+    }
+    lastStatus.current = status;
+  }, [g.view, g.color]);
 
   // Arrow keys step through the moves; Home/End jump to the start or the live position.
   useEffect(() => {
@@ -184,10 +196,12 @@ export function GamePage() {
 
   return (
     <div className="flex flex-wrap items-start justify-center gap-6">
+      {over?.outcome === 'win' && <Confetti />}
       <div className="flex w-[min(92vw,600px,calc(100dvh-15rem))] min-w-72 flex-col gap-3">
         <Clock view={v} side={top} skew={g.skew} label={v[top].username} extra={<Material balance={balance} side={top} />} />
         <div className="relative">
           <Board config={config} />
+          {over && <GameOverCard {...over} onClose={() => setOver(null)} />}
           {pending && (
             <PromotionPicker
               color={g.color!}
