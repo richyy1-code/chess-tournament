@@ -38,11 +38,12 @@ test('two players play a live game in separate browsers', async ({ browser }) =>
   await move(b, 'd8', 'h4');
 
   for (const p of [a, b]) await expect(p.getByText(`${bob} wins by checkmate.`)).toBeVisible();
-  // The game-over card lands on the board: a win for Bob, a loss for Alice. A tap clears it.
-  await expect(b.getByText('You won!')).toBeVisible();
-  await expect(a.getByText('You lost')).toBeVisible();
-  await a.getByRole('button', { name: /You lost/ }).click();
-  await expect(a.getByText('You lost')).toHaveCount(0);
+  // The mated king (Alice's, white) tips over on both boards; Bob's stays upright.
+  for (const p of [a, b]) {
+    const turned = (color: string) => p.locator(`cg-board piece.king.${color}`).evaluate((el) => getComputedStyle(el, '::before').rotate);
+    await expect.poll(() => turned('white')).toBe('90deg');
+    expect(await turned('black')).not.toBe('90deg');
+  }
   // Finished games are read-only: no resign button.
   await expect(a.getByRole('button', { name: 'Resign' })).toHaveCount(0);
 });

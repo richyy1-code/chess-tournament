@@ -23,3 +23,11 @@ export function outcomeFor(v: GameView, me: 'white' | 'black' | null): { outcome
   if (!winner) return { outcome: 'draw', title: 'Draw', detail };
   return winner === me ? { outcome: 'win', title: 'You won!', detail } : { outcome: 'loss', title: 'You lost', detail };
 }
+
+/** The side whose king tips over at the end: the loser of a decided game (Black wins an Armageddon draw). */
+export function loserOf(v: Pick<GameView, 'status' | 'result' | 'kind'>): 'white' | 'black' | null {
+  if (v.status !== 'completed') return null;
+  if (v.result === '1-0') return 'black';
+  if (v.result === '0-1') return 'white';
+  return v.kind === 'armageddon' ? 'white' : null;
+}
