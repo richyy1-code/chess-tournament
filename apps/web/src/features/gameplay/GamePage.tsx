@@ -14,11 +14,19 @@ import { PromotionPicker } from './PromotionPicker.tsx';
 import { useGameSocket } from './useGameSocket.ts';
 import { ChatPanel } from './ChatPanel.tsx';
 import { Material, materialBalance } from './Material.tsx';
+import { NextGame } from './NextGame.tsx';
 
 const TERMINATION: Record<string, string> = {
   checkmate: 'by checkmate', resignation: 'by resignation', timeout: 'on time', stalemate: 'by stalemate',
   draw_agreement: 'by agreement', repetition: 'by repetition', insufficient_material: 'by insufficient material',
   fifty_move: 'by the 50-move rule', abandoned: 'by abandonment', admin_decision: 'by administrator decision',
+};
+
+/** Plain words for moves the server turned down; the board is redrawn from its position. */
+const MOVE_ERRORS: Record<string, string> = {
+  stale: 'The board was out of date and has been refreshed. Play your move again.',
+  not_your_turn: 'The board was out of date and has been refreshed.',
+  rate_limited: 'Too fast. Play your move again.',
 };
 
 function resultText(v: GameView) {
@@ -33,7 +41,7 @@ function resultText(v: GameView) {
 export function GamePage() {
   const { id = '' } = useParams();
   const s = useSession();
-  const g = useGameSocket(id, s.token);
+  const g = useGameSocket(id, s.token, s.me?.id);
   const [pending, setPending] = useState<[string, string] | null>(null);
   const [moveError, setMoveError] = useState<string | null>(null);
   const [confirmResign, setConfirmResign] = useState(false);
@@ -55,7 +63,7 @@ export function GamePage() {
   const send = async (uci: string) => {
     setMoveError(null);
     const r = await g.move(uci);
-    if (!r.ok) setMoveError(r.message ?? r.error);
+    if (!r.ok) setMoveError(MOVE_ERRORS[r.error] ?? r.message ?? r.error);
   };
   const draw = async (fn: () => Promise<{ ok: boolean; message?: string; error?: string }>) => {
     setMoveError(null);
@@ -92,8 +100,9 @@ export function GamePage() {
       highlight: { lastMove: true, check: true },
       animation: { enabled: true, duration: 150 },
     };
+    // g.rev: redraw from the server's position after a move that didn't go through.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [v, local, g.color, myTurn]);
+  }, [v, local, g.color, myTurn, g.rev]);
 
   if (g.error) {
     return <p className="py-16 text-center text-rose-700">{g.error === 'You are not playing in this game' && !s.signedIn ? 'Sign in to open this game.' : g.error}</p>;
@@ -161,6 +170,8 @@ export function GamePage() {
             <Link to={`/games/${v.id}/review`} className={`${btnPrimary} reveal mt-4 w-full`}><Cpu className="size-4" aria-hidden /> Review with Stockfish</Link>
           )}
         </div>
+
+        {g.color && (v.status === 'completed' || v.status === 'aborted') && <NextGame after={v.id} token={s.token} me={s.me?.username} />}
 
         {live && theirOffer && (
           <div className="reveal rounded-2xl border border-brass/40 bg-brass/10 p-4" role="alert">

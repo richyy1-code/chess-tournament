@@ -84,7 +84,9 @@ Bracket seeding is standard: 1 v Q, 2 v Q−1 and so on, placed so seeds 1 and 2
 ## Scheduling
 
 - Every standard game gets a fixed **session** long enough for both clocks to run out, plus 40 moves of increment each, rounded up to 5 minutes (at least 10). 15+0 gives the spec's 30 minutes, 10+5 also 30, 3+2 gives 10. The session stays reserved even if the game ends early.
-- All league pairings in a round start together. All knockout matchups in a bracket round start together, and their games use the same slots. A matchup gets three consecutive sessions.
+- Rounds are **10 minutes** apart and games of the same knockout round **1 minute** apart, so a game that runs to the end of its session still leaves time to get to the next board. The published schedule is the latest each session can start.
+- **Rounds start early when they can.** A new round (league or knockout) starts 10 minutes after the last game of the previous round ends, and every later session moves up by the same amount. In a knockout match, the next game starts 1 minute after the previous game of that match ends, without waiting for the other matches.
+- All league pairings in a round start together. All knockout matchups in a bracket round start their first game together.
 - When a game ends early, the board turns read-only and shows the result and a countdown to the next game.
 - When a clock runs out, the server decides the result.
 - The next knockout round is scheduled only after the previous one is fully resolved, with extra time reserved for tiebreaks.
@@ -97,7 +99,9 @@ The runner enforces these whatever happens to the clock or the network:
 - A league round's pairings are published only after every game of the previous round is over, so league rounds never overlap.
 - The knockout starts only after every league game is over, and its first game always waits at least a **10-minute break** after the last league game, even if the league ran late.
 - A knockout game is created only after the previous game of that match is over.
-- If a game runs past the next slot's start, the next game starts **3 minutes** after it is created instead of at once, so players can get to the board. Later times never move earlier.
+- If a round runs past the next round's slot, the next round still waits the full 10 minutes. If round 1 starts late, it starts 3 minutes after its pairings are published.
+- Times only ever move earlier than published, except when games run late.
+- A tournament still open for registration is re-laid out when these gaps change (on deploy), keeping every player's reservations.
 - A tournament game never starts while either player is still in another tournament game (if another event's game overran, this one waits).
 - Games start only while their tournament is running. Cancelling a tournament calls off scheduled games and stops live ones.
 - If disqualifications leave fewer than two players in the league, the tournament ends. If they leave two or three, the top two play a final.
@@ -118,7 +122,8 @@ Reservations: all known league sessions are reserved for registered players. Kno
 
 - Draws are automatic for stalemate, threefold repetition, insufficient material and the 50-move rule. If a player runs out of time but the opponent couldn't possibly checkmate (a lone king, or king and one bishop or knight against a bare king), the game is a draw.
 - Premoves: on the opponent's turn a player can queue one move; it is played the moment their turn starts, if it's still legal.
-- A disconnected player has **60 seconds** to reconnect, and their clock keeps running.
+- A disconnected player has **2 minutes** to reconnect in games of 5 minutes a side or more (1 minute in faster games), and their clock keeps running. Each reconnection resets the window.
+- The site notices a dropped connection within about 20 seconds, reconnects on its own, and refreshes the board when the connection, the tab or the window comes back. A move that couldn't be sent is undone on the board with a message, so it can simply be played again.
 - If they reconnect in time, the game resumes from the server's latest valid position.
 - If they don't, the game is marked abandoned and the opponent wins by forfeit. An admin can review exceptional circumstances.
 - A browser refresh never resets the clock or restores an earlier position.

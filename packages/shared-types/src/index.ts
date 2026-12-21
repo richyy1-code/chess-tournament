@@ -69,9 +69,21 @@ export const RULES = {
   sessionMinutes: 30,
   bufferMinutes: 10,
   reconnectSeconds: 60,
+  /** Gap between games of the same round (knockout games 1 to 3 and Armageddon). */
+  gameGapMinutes: 1,
+  /** Gap between one round and the next, counted from when the last game ends. */
+  roundGapMinutes: 10,
   minParticipants: 4,
   knockoutGamesPerMatch: 3,
 } as const;
+
+/**
+ * How long a disconnected player has to come back before forfeiting:
+ * 2 minutes in games of 5 minutes or more per side, 1 minute in faster ones.
+ */
+export function reconnectSecondsFor(tc: Pick<TimeControl, 'white'>) {
+  return tc.white >= 300 ? 120 : 60;
+}
 
 /** "15+0", "3+2": minutes per side + increment seconds. */
 export function formatTimeControl(tc: TimeControl) {

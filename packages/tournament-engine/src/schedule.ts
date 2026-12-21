@@ -21,33 +21,47 @@ export interface PlanOptions {
   sessionMinutes?: number;
   /** Reserved after each knockout round's third game for Armageddon. */
   tiebreakReserveMinutes?: number;
-  /** Pause between the league and the knockout (qualification, publishing the bracket). */
+  /** Pause between the league and the knockout (qualification, publishing the bracket). Defaults to the round gap. */
   breakBeforeKnockoutMinutes?: number;
+  /** Gap between one round and the next (default 10). */
+  roundGapMinutes?: number;
+  /** Gap between games of the same knockout round (default 1). */
+  gameGapMinutes?: number;
 }
 
 const MIN = 60_000;
 
 /**
- * Lay out a tournament's sessions back to back (spec §4A): one session per
- * league round, then three game sessions and an Armageddon reserve per
- * knockout round. Knockout times are provisional until the previous round
- * is fully resolved.
+ * Lay out a tournament's sessions (spec §4A): one session per league
+ * round, then three game sessions and an Armageddon reserve per knockout
+ * round. Rounds are separated by the round gap (10 minutes) and games of
+ * the same knockout round by the game gap (1 minute), so a game that runs
+ * to the end of its slot still leaves time to get to the next board.
+ *
+ * This is the latest each session can start. The runner starts a round
+ * sooner when the one before finishes early, keeping the same gaps.
  */
 export function planSessions(o: PlanOptions): PlannedSession[] {
   const session = (o.sessionMinutes ?? RULES.sessionMinutes) * MIN;
   const reserve = (o.tiebreakReserveMinutes ?? 15) * MIN;
+  const roundGap = (o.roundGapMinutes ?? RULES.roundGapMinutes) * MIN;
+  const gameGap = (o.gameGapMinutes ?? RULES.gameGapMinutes) * MIN;
   const out: PlannedSession[] = [];
   let t = o.startsAt;
   for (let r = 1; r <= o.leagueRounds; r++) {
+    if (r > 1) t += roundGap;
     out.push({ type: 'league', round: r, slot: 1, start: t, end: t + session });
     t += session;
   }
-  if (o.knockoutRounds > 0) t += (o.breakBeforeKnockoutMinutes ?? 0) * MIN;
+  if (o.knockoutRounds > 0 && o.leagueRounds > 0) t += (o.breakBeforeKnockoutMinutes ?? o.roundGapMinutes ?? RULES.roundGapMinutes) * MIN;
   for (let r = 1; r <= o.knockoutRounds; r++) {
+    if (r > 1) t += roundGap;
     for (let slot = 1; slot <= RULES.knockoutGamesPerMatch; slot++) {
+      if (slot > 1) t += gameGap;
       out.push({ type: 'knockout', round: r, slot, start: t, end: t + session });
       t += session;
     }
+    t += gameGap;
     out.push({ type: 'knockout', round: r, slot: 4, start: t, end: t + reserve });
     t += reserve;
   }

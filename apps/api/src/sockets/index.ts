@@ -34,6 +34,9 @@ export function createSocketServer(
   const io: IO = new Server(http, {
     cors: { origin: deps.corsOrigins, credentials: true },
     maxHttpBufferSize: limits.maxMessageBytes,
+    // Notice dead connections (phones losing signal) within about 20 seconds, not 45.
+    pingInterval: 10_000,
+    pingTimeout: 10_000,
     // Browsers always send Origin; only our site may open a socket from a page.
     allowRequest: (req, cb) => cb(null, !req.headers.origin || deps.corsOrigins.includes(req.headers.origin)),
   });
@@ -83,6 +86,7 @@ export function createSocketServer(
       if (typeof ack === 'function') ack({ ok: false, error: 'rate_limited', message: 'Slow down' });
     });
     socket.emit('server:hello', { time: new Date().toISOString() });
+    const joining = new Set<string>();
     // Personal room for notifications.
     if (socket.data.user) void socket.join(`user:${socket.data.user.id}`);
     socket.on('client:ping', (ack) => {
@@ -96,9 +100,21 @@ export function createSocketServer(
         const id = gameId.parse(data?.gameId);
         const uid = user?.id ?? null;
         const admin = user?.role === 'admin';
-        if (socket.data.games.has(id)) return ack({ ok: true, ...(await hub.snapshot(id, uid, admin)) });
+        // Already joined (a resync after a reconnect or a tab coming back): just the current state.
+        if (socket.data.games.has(id) || joining.has(id)) return ack({ ok: true, ...(await hub.snapshot(id, uid, admin)) });
         if (socket.data.games.size >= limits.gamesPerSocket) throw new GameError('too_many_games', 'Too many games open on this connection');
-        const res = await hub.join(id, uid, admin);
+        joining.add(id);
+        let res;
+        try {
+          res = await hub.join(id, uid, admin);
+        } finally {
+          joining.delete(id);
+        }
+        // On a bad connection the socket can drop while joining: count it as gone again.
+        if (socket.disconnected) {
+          await hub.leave(id, uid);
+          return;
+        }
         socket.data.games.add(id);
         await socket.join([room(id), `${room(id)}:${res.color ? 'players' : 'spectators'}`]);
         ack({ ok: true, ...res });

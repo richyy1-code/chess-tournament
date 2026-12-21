@@ -11,13 +11,18 @@ export type Conn = 'connecting' | 'online' | 'offline';
  * state it sends replaces ours, and `skew` maps server time to local time
  * so clocks are drawn from the server's values.
  */
-export function useGameSocket(gameId: string, token: TokenGetter) {
+export function useGameSocket(gameId: string, token: TokenGetter, meId?: string) {
   const [view, setView] = useState<GameView | null>(null);
   const [color, setColor] = useState<Color | null>(null);
   const [conn, setConn] = useState<Conn>('connecting');
   const [error, setError] = useState<string | null>(null);
   const [skew, setSkew] = useState(0);
+  // Bumped whenever the board must be redrawn from the server's state (a move didn't go through).
+  const [rev, setRev] = useState(0);
   const sock = useRef<S | null>(null);
+  const resyncRef = useRef<() => void>(() => {});
+  const meRef = useRef(meId);
+  meRef.current = meId;
   const [chat, setChat] = useState<ChatMessage[]>([]);
   const status = view?.status;
 
@@ -34,29 +39,76 @@ export function useGameSocket(gameId: string, token: TokenGetter) {
 
   useEffect(() => {
     const s: S = io(API_URL || undefined, {
-      auth: (cb) => void token().then((t) => cb({ token: t ?? '' })),
+      // On a bad connection the sign-in token can fail to load: try again rather than join as a spectator.
+      auth: (cb) => void tokenWithRetry(token).then((t) => cb({ token: t ?? '' })),
       transports: ['websocket', 'polling'],
+      // Come back quickly after a drop; the clock keeps running meanwhile.
+      reconnectionDelay: 500,
+      reconnectionDelayMax: 3000,
     });
     sock.current = s;
     const accept = (v: GameView) => {
       setSkew(v.serverNow - Date.now());
       setView((old) => (old && old.id === v.id && old.moves.length > v.moves.length && v.status === old.status ? old : v));
     };
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const join = () => {
+      s.timeout(8000).emit('game:join', { gameId }, (err, res) => {
+        if (err) {
+          // No answer: the connection is probably dead. Reconnecting rejoins.
+          if (s.connected) {
+            s.disconnect();
+            s.connect();
+          }
+          return;
+        }
+        if (!res.ok) {
+          setError(res.message ?? res.error);
+          return;
+        }
+        setError(null);
+        accept(res.view);
+        const me = meRef.current;
+        const mine = !!me && (res.view.white.id === me || res.view.black.id === me);
+        if (mine && !res.color) {
+          // Our player came in signed out (the token didn't load): reconnect signed in.
+          clearTimeout(retry);
+          retry = setTimeout(() => {
+            s.disconnect();
+            s.connect();
+          }, 1000);
+          return;
+        }
+        setColor(res.color);
+      });
+    };
+    // Bring the board up to date: after a failed move, a tab coming back or the network returning.
+    resyncRef.current = () => {
+      if (s.connected) join();
+      else if (!s.active) s.connect();
+    };
     s.on('connect', () => {
       setConn('online');
-      s.emit('game:join', { gameId }, (res) => {
-        if (res.ok) {
-          setError(null);
-          setColor(res.color);
-          accept(res.view);
-        } else setError(res.message ?? res.error);
-      });
+      join();
     });
     s.on('disconnect', () => setConn('offline'));
     s.on('connect_error', () => setConn('offline'));
     s.on('game:state', (v) => v.id === gameId && accept(v));
     s.on('game:chat', (m) => m.gameId === gameId && setChat((cur) => merge(cur, [m])));
+
+    const resync = () => resyncRef.current();
+    const onVisible = () => document.visibilityState === 'visible' && resync();
+    window.addEventListener('online', resync);
+    window.addEventListener('focus', resync);
+    document.addEventListener('visibilitychange', onVisible);
+    // A safety net for anything missed on a flaky connection.
+    const tick = setInterval(resync, 15_000);
     return () => {
+      clearTimeout(retry);
+      clearInterval(tick);
+      window.removeEventListener('online', resync);
+      window.removeEventListener('focus', resync);
+      document.removeEventListener('visibilitychange', onVisible);
       s.emit('game:leave', { gameId });
       s.disconnect();
       sock.current = null;
@@ -66,16 +118,27 @@ export function useGameSocket(gameId: string, token: TokenGetter) {
   const call = <T extends object>(fn: (s: S, ack: Ack<T>) => void) =>
     new Promise<({ ok: true } & T) | { ok: false; error: string; message?: string }>((resolve) => {
       const s = sock.current;
-      if (!s?.connected) return resolve({ ok: false, error: 'offline', message: 'Reconnecting…' });
+      if (!s?.connected) return resolve({ ok: false, error: 'offline', message: 'Reconnecting… try again in a moment.' });
       fn(s, resolve);
     });
 
   return {
-    view, color, conn, error, skew,
+    view, color, conn, error, skew, rev,
     move: (uci: string) =>
-      call<{ view: GameView }>((s, ack) => s.emit('game:move', { gameId, ply: view?.moves.length ?? 0, uci }, ack)).then((r) => {
-        if (r.ok) setView(r.view);
-        return r;
+      new Promise<{ ok: true; view: GameView } | { ok: false; error: string; message?: string }>((resolve) => {
+        const s = sock.current;
+        const done = (r: { ok: true; view: GameView } | { ok: false; error: string; message?: string }) => {
+          if (r.ok) setView(r.view);
+          else {
+            // The move didn't go through (or we can't tell): redraw from the server's state.
+            setRev((n) => n + 1);
+            resyncRef.current();
+          }
+          resolve(r);
+        };
+        if (!s?.connected) return done({ ok: false, error: 'offline', message: 'You are offline, so your move was not sent. Play it again once you are back.' });
+        s.timeout(8000).emit('game:move', { gameId, ply: view?.moves.length ?? 0, uci }, (err, res) =>
+          done(err ? { ok: false, error: 'timeout', message: 'Your connection is slow. Checking whether your move arrived…' } : res));
       }),
     resign: () => call((s, ack) => s.emit('game:resign', { gameId }, ack)),
     offerDraw: () => call((s, ack) => s.emit('game:draw:offer', { gameId }, ack)),
@@ -87,6 +150,18 @@ export function useGameSocket(gameId: string, token: TokenGetter) {
         return r;
       }),
   };
+}
+
+/** The sign-in token, retried a few times if it fails to load on a bad connection. */
+async function tokenWithRetry(token: TokenGetter) {
+  for (let i = 0; ; i++) {
+    try {
+      return await token();
+    } catch {
+      if (i >= 2) return null;
+      await new Promise((r) => setTimeout(r, 700 * (i + 1)));
+    }
+  }
 }
 
 /** Merge message lists by id, oldest first, keeping the last 200. */
