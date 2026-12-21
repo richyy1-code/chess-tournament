@@ -3,7 +3,9 @@ import request from 'supertest';
 import { and, eq } from 'drizzle-orm';
 import { createDb, schema } from '@ct/database';
 import { createApp } from './app.ts';
-import { Announcer, type OutgoingEmail } from './modules/notifications/email.ts';
+import { Announcer, formatWhen, type OutgoingEmail } from './modules/notifications/email.ts';
+import { Notifier } from './modules/notifications/notifier.ts';
+import { createTournament } from './modules/tournaments/tournaments.service.ts';
 import type { AuthAdapter } from './middleware/auth.ts';
 
 const url = process.env.DATABASE_URL;
@@ -65,5 +67,37 @@ describe.skipIf(!url)('email announcements (integration)', () => {
     expect(await small.send({ subject: 'One', message: 'First message', onlyUserId: me.body.id })).toEqual({ sent: 1, failed: 0, overLimit: 0 });
     expect(await small.send({ subject: 'Two', message: 'Second message', onlyUserId: me.body.id })).toEqual({ sent: 0, failed: 0, overLimit: 1 });
     expect(small.remainingToday()).toBe(0);
+  });
+
+  it('emails registered players once, an hour before their tournament starts, in their time zone', async () => {
+    const ids = await Promise.all(['admin', 'p1', 'p2'].map(async (n) => (await as(n).get('/api/me')).body.id as string));
+    const [adminId, p1, p2] = ids;
+    await db.insert(schema.playerProfiles).values({ userId: p1, timeZone: 'America/New_York' }).onConflictDoUpdate({ target: schema.playerProfiles.userId, set: { timeZone: 'America/New_York' } });
+    const now = Date.UTC(2031, 5, 1, 12, 0) + Math.floor(Math.random() * 1000) * 86_400_000;
+    const t = await createTournament(db, adminId, {
+      name: `Evening Open ${run}`, maxParticipants: 4,
+      registrationClosesAt: new Date(now - 10 * 60_000).toISOString(), startsAt: new Date(now + 3 * 3600_000).toISOString(),
+    });
+    await db.update(schema.tournaments).set({ status: 'registration_closed' }).where(eq(schema.tournaments.id, t.id));
+    for (const p of [p1, p2]) await db.insert(schema.registrations).values({ tournamentId: t.id, playerId: p });
+
+    let clock = now;
+    const got: OutgoingEmail[] = [];
+    const reminder = new Announcer(db, async (m) => void got.push(m), { siteUrl: 'https://site.example/app', now: () => clock });
+    const pending: Promise<unknown>[] = [];
+    const notifier = new Notifier(db, { now: () => clock, push: (u, n, key) => key === `t:${t.id}:soon` && pending.push(reminder.tournamentReminder(u, n, t.id)) });
+
+    await notifier.scan(); // three hours out: nothing yet
+    expect(pending).toHaveLength(0);
+    clock = now + 2 * 3600_000 + 5 * 60_000; // 55 minutes before
+    await notifier.scan();
+    await notifier.scan();
+    await Promise.all(pending);
+    // p2 turned email off in the first test; p1 gets exactly one.
+    expect(got.map((m) => m.to.email.split('@')[0])).toEqual([who('p1')]);
+    expect(got[0].subject).toBe(`Evening Open ${run} starts in an hour`);
+    expect(got[0].text).toContain(formatWhen(new Date(now + 3 * 3600_000).toISOString(), 'America/New_York'));
+    expect(got[0].text).toContain('(America/New York)');
+    expect(got[0].text).toContain(`https://site.example/app/tournaments/${t.id}`);
   });
 });

@@ -8,7 +8,8 @@ interface Result { sent: number; failed: number; overLimit: number }
 
 /**
  * Admins write an announcement and email it to every player who hasn't
- * turned email off. Nothing is emailed automatically.
+ * turned email off. The only automatic email is the hour-before-start
+ * tournament reminder.
  */
 export function AnnouncementForm() {
   const s = useSession();

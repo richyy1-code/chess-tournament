@@ -1,7 +1,8 @@
 import { eq } from 'drizzle-orm';
+import type { AppNotification } from '@ct/shared-types';
 import { schema, type Db } from '@ct/database';
 
-const { users } = schema;
+const { users, playerProfiles, tournaments } = schema;
 
 /** One outgoing email, already rendered. */
 export interface OutgoingEmail {
@@ -47,9 +48,11 @@ export function deliverable(email: string) {
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
 /** An announcement email: the admin's own words, a button to the site, and how to opt out. */
-export function renderAnnouncement(opts: { username: string; subject: string; message: string; siteUrl: string }) {
+export function renderAnnouncement(opts: { username: string; subject: string; message: string; siteUrl: string; url?: string; button?: string }) {
+  const url = opts.url ?? opts.siteUrl;
+  const button = opts.button ?? 'Open Chess Tournament';
   const paras = opts.message.trim().split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
-  const text = [`Hi ${opts.username},`, '', opts.message.trim(), '', `Open the site: ${opts.siteUrl}`, '',
+  const text = [`Hi ${opts.username},`, '', opts.message.trim(), '', `${button}: ${url}`, '',
     "Don't want these emails? Open the bell icon on the site and turn off email."].join('\n');
   const body = paras.map((p) => `<p style="margin:0 0 14px;font-size:16px;line-height:1.5">${esc(p).replace(/\n/g, '<br>')}</p>`).join('\n');
   const html = `<!doctype html><html><body style="margin:0;background:#f6f3ec;font-family:Georgia,serif;color:#1e1b17">
@@ -58,7 +61,7 @@ export function renderAnnouncement(opts: { username: string; subject: string; me
 <div style="background:#fff;border:1px solid #e3ddd0;border-radius:12px;padding:22px">
 <p style="margin:0 0 14px;font-size:15px">Hi ${esc(opts.username)},</p>
 ${body}
-<a href="${esc(opts.siteUrl)}" style="display:inline-block;margin-top:4px;background:#2f6b4f;color:#fff;text-decoration:none;font-family:Arial,sans-serif;font-weight:bold;font-size:14px;padding:10px 18px;border-radius:8px">Open Chess Tournament</a>
+<a href="${esc(url)}" style="display:inline-block;margin-top:4px;background:#2f6b4f;color:#fff;text-decoration:none;font-family:Arial,sans-serif;font-weight:bold;font-size:14px;padding:10px 18px;border-radius:8px">${esc(button)}</a>
 </div>
 <p style="font-family:Arial,sans-serif;font-size:12px;color:#7a7368;margin:18px 4px 0">You get this because you have an account on Chess Tournament. To stop these emails, open the bell icon on the <a href="${esc(opts.siteUrl)}" style="color:#7a7368">site</a> and turn off email.</p>
 </div></body></html>`;
@@ -133,6 +136,36 @@ export class Announcer {
     return result;
   }
 
+  /**
+   * The one automatic email: a tournament is about to begin. Called for the
+   * notifier's "t:<id>:soon" notice, which is filed once per player.
+   */
+  async tournamentReminder(userId: string, n: AppNotification, tournamentId: string): Promise<boolean> {
+    const [u] = await this.db.select({ email: users.email, username: users.username, on: users.emailNotifications, zone: playerProfiles.timeZone })
+      .from(users).leftJoin(playerProfiles, eq(playerProfiles.userId, users.id)).where(eq(users.id, userId));
+    if (!u?.on || !deliverable(u.email)) return false;
+    if (this.remainingToday() <= 0) {
+      console.warn('Email limit reached: tournament reminder stays in-app');
+      return false;
+    }
+    const [t] = await this.db.select({ name: tournaments.name }).from(tournaments).where(eq(tournaments.id, tournamentId));
+    if (!t) return false;
+    const tournamentName = t.name;
+    this.sentToday++;
+    const when = n.at ? formatWhen(n.at, u.zone ?? 'UTC') : null;
+    const message = `${tournamentName} starts ${when ? `at ${when}` : 'within the hour'}. Be on the site a few minutes early: games start on time and your clock runs whether you're there or not.\n\nOpen the tournament page to see your first opponent, and keep the site open (or turn on notifications from the bell) so you don't miss your game.`;
+    try {
+      await this.transport({ to: { email: u.email, name: u.username }, ...renderAnnouncement({
+        username: u.username, subject: `${tournamentName} starts in an hour`, message, siteUrl: this.siteUrl,
+        url: n.link ? this.siteUrl + n.link.replace(/^\//, '') : undefined, button: 'Open the tournament',
+      }) });
+      return true;
+    } catch (e) {
+      this.sentToday--;
+      throw e;
+    }
+  }
+
   private roll() {
     const today = new Date(this.now()).toISOString().slice(0, 10);
     if (today !== this.day) {
@@ -149,4 +182,14 @@ export async function emailSettings(db: Db, userId: string) {
 
 export async function setEmailSettings(db: Db, userId: string, on: boolean) {
   await db.update(users).set({ emailNotifications: on, updatedAt: new Date() }).where(eq(users.id, userId));
+}
+
+/** e.g. "7:30 PM (America/New_York)"; falls back to UTC for an unknown zone. */
+export function formatWhen(iso: string, zone: string) {
+  const fmt = (timeZone: string) => new Intl.DateTimeFormat('en-US', { timeZone, hour: 'numeric', minute: '2-digit', weekday: 'short', month: 'short', day: 'numeric' }).format(new Date(iso));
+  try {
+    return `${fmt(zone)} (${zone.replace(/_/g, ' ')})`;
+  } catch {
+    return `${fmt('UTC')} (UTC)`;
+  }
 }

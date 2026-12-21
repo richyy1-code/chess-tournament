@@ -16,7 +16,7 @@ describe('email notifications', () => {
     expect(m.html).toContain('Turn on &lt;notifications&gt;.');
     expect(m.html.match(/<p style="margin:0 0 14px;font-size:16px/g)).toHaveLength(2);
     expect(m.html).toContain('href="https://x.io/app/"');
-    expect(m.text).toContain('Open the site: https://x.io/app/');
+    expect(m.text).toContain('Open Chess Tournament: https://x.io/app/');
   });
 
   it('posts to Brevo with the api key and verified sender', async () => {
