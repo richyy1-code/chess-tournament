@@ -103,13 +103,17 @@ describe.skipIf(!url)('email announcements (integration)', () => {
 
   it('welcomes a new player once by email, with how to turn on notifications', async () => {
     const id = (await as('newbie').get('/api/me')).body.id as string;
+    // Other test files scan the same database at the same time and may write the welcome
+    // row first, so check the row itself rather than which scan sent it.
+    const notifier = new Notifier(db);
+    await notifier.scan();
+    await notifier.scan();
+    const rows = await db.select().from(schema.notifications)
+      .where(and(eq(schema.notifications.userId, id), eq(schema.notifications.key, 'welcome')));
+    expect(rows).toHaveLength(1);
     const got: OutgoingEmail[] = [];
     const welcomer = new Announcer(db, async (m) => void got.push(m), { siteUrl: 'https://site.example/app' });
-    const pending: Promise<unknown>[] = [];
-    const notifier = new Notifier(db, { push: (u, _n, key) => key === 'welcome' && u === id && pending.push(welcomer.welcome(u)) });
-    await notifier.scan();
-    await notifier.scan();
-    await Promise.all(pending);
+    await welcomer.welcome(id);
     expect(got).toHaveLength(1);
     expect(got[0].to.email).toBe(`${who('newbie')}@${domain}`);
     expect(got[0].subject).toContain('turn on game notifications');
