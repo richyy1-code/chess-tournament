@@ -85,6 +85,11 @@ function Page() {
         <Route path="/admin" element={<AdminPage />} />
         <Route path="*" element={<p className="py-16 text-center text-muted">Page not found.</p>} />
       </Routes>
+      <p className="mt-12 px-4 text-center text-xs text-muted">
+        Board by <a className="underline" href="https://github.com/lichess-org/chessground">chessground</a> (GPL-3.0). Sounds from{' '}
+        <a className="underline" href="https://github.com/shaack/chess-console">chess-console</a> by Stefan Haack (
+        <a className="underline" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>).
+      </p>
     </main>
   );
 }

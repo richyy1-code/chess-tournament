@@ -15,7 +15,7 @@ import { useGameSocket } from './useGameSocket.ts';
 import { ChatPanel } from './ChatPanel.tsx';
 import { Material, materialBalance } from './Material.tsx';
 import { NextGame } from './NextGame.tsx';
-import { playEndSound, playMoveSound, setSoundOn, soundOn } from './sound.ts';
+import { playEndSound, preloadSounds, playMoveSound, playStartSound, setSoundOn, soundOn } from './sound.ts';
 import { Confetti, GameOverCard } from './GameOver.tsx';
 import { TERMINATION, outcomeFor } from './outcome.ts';
 
@@ -78,6 +78,7 @@ export function GamePage() {
     setPly(next >= total ? null : next);
   };
 
+  useEffect(() => { void preloadSounds().catch(() => undefined); }, []);
   // A sound for every new move (yours, your opponent's, or the game you're watching).
   const seen = useRef<number | null>(null);
   useEffect(() => {
@@ -86,11 +87,12 @@ export function GamePage() {
     seen.current = total;
   }, [g.view, total]);
 
-  // The end of a game you had open: a sound, a card on the board, and confetti for a win.
+  // The start of the game gets a sound. The end of a game you had open: a sound, a card on the board, and confetti for a win.
   const lastStatus = useRef<string | null>(null);
   const [over, setOver] = useState<ReturnType<typeof outcomeFor> | null>(null);
   useEffect(() => {
     const status = g.view?.status ?? null;
+    if (status === 'in_progress' && lastStatus.current === 'scheduled') playStartSound();
     if (g.view && lastStatus.current === 'in_progress' && status === 'completed') {
       const o = outcomeFor(g.view, g.color ?? null);
       setOver(o);

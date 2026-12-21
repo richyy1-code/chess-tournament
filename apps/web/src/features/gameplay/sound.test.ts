@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { render } from './sound.ts';
+import { moveSoundFor, render } from './sound.ts';
 import { outcomeFor } from './outcome.ts';
 import type { GameView } from '@ct/shared-types';
 
@@ -42,6 +42,16 @@ describe('game sounds', () => {
       expect(peak).toBeGreaterThan(0.1);
       expect(peak).toBeLessThan(1);
     }
+  });
+});
+
+describe('which sound a move makes', () => {
+  it('matches the move', () => {
+    expect(moveSoundFor('Nf3')).toBe('move');
+    expect(moveSoundFor('exd5')).toBe('capture');
+    expect(moveSoundFor('O-O-O')).toBe('castle');
+    expect(moveSoundFor('Qxf7+')).toBe('check');
+    expect(moveSoundFor('e8=Q')).toBe('promote');
   });
 });
 
