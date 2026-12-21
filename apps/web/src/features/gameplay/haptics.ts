@@ -8,9 +8,13 @@
 
 const KEY = 'haptics';
 
-/** Whether this device can vibrate at all (Android yes, iPhone no). */
+/**
+ * Whether this device can vibrate at all: Android phones yes; iPhones and
+ * laptops no (desktop Chrome has the API but no motor, so touch screens only).
+ */
 export function canVibrate() {
-  return typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
+  return typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function'
+    && typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;
 }
 
 export function hapticsOn() {
