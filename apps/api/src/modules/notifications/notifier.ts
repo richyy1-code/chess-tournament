@@ -18,11 +18,11 @@ type Draft = { userId: string; key: string; message: string; link?: string; at?:
 export class Notifier {
   private db: Db;
   private now: () => number;
-  private push: (userId: string, n: AppNotification, key: string | null) => void;
+  private push: (userId: string, n: AppNotification) => void;
   private timer?: NodeJS.Timeout;
   private running = false;
 
-  constructor(db: Db, opts: { now?: () => number; push?: (userId: string, n: AppNotification, key: string | null) => void } = {}) {
+  constructor(db: Db, opts: { now?: () => number; push?: (userId: string, n: AppNotification) => void } = {}) {
     this.db = db;
     this.now = opts.now ?? Date.now;
     this.push = opts.push ?? (() => {});
@@ -44,7 +44,6 @@ export class Notifier {
       const now = new Date(this.now());
       const since = new Date(this.now() - 60 * MIN);
       const drafts = [
-        ...(await this.registrationsNews(since)),
         ...(await this.games(now, since)),
         ...(await this.tournamentNews(since)),
         ...(await this.fairPlay(since)),
@@ -59,19 +58,8 @@ export class Notifier {
     for (let i = 0; i < drafts.length; i += 200) {
       const rows = await this.db.insert(notifications).values(drafts.slice(i, i + 200))
         .onConflictDoNothing({ target: [notifications.userId, notifications.key] }).returning();
-      for (const r of rows) this.push(r.userId, toView(r), r.key);
+      for (const r of rows) this.push(r.userId, toView(r));
     }
-  }
-
-  /** Confirms each new registration (also the trigger for a confirmation email). */
-  private async registrationsNews(since: Date): Promise<Draft[]> {
-    const rows = await this.db.select({ id: registrations.id, playerId: registrations.playerId, tournamentId: tournaments.id, name: tournaments.name, startsAt: tournaments.startsAt })
-      .from(registrations).innerJoin(tournaments, eq(tournaments.id, registrations.tournamentId))
-      .where(and(eq(registrations.status, 'registered'), gte(registrations.registeredAt, since), eq(tournaments.status, 'registration_open')));
-    return rows.map((r) => ({
-      userId: r.playerId, key: `reg:${r.id}`, link: `/tournaments/${r.tournamentId}`, at: r.startsAt,
-      message: `You're registered for ${r.name}. Your game times appear once registration closes.`,
-    }));
   }
 
   private async games(now: Date, since: Date): Promise<Draft[]> {

@@ -39,7 +39,7 @@ services:
         sync: false
       - key: VAPID_PRIVATE_KEY
         sync: false
-      # Email notifications through Brevo (free: 300 emails a day). Brevo > SMTP & API >
+      # Admin email announcements through Brevo (free: 300 emails a day). Brevo > SMTP & API >
       # API keys. EMAIL_FROM is the address you verified in Brevo as a sender.
       - key: BREVO_API_KEY
         sync: false

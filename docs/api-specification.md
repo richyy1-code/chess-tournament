@@ -144,9 +144,11 @@ Every new notification also goes, through Web Push, to each device the player tu
 | Method | Path | Body / response |
 |---|---|---|
 | GET | `/api/me/email` | `{ available, on, email }`: whether the server sends email, and the player's choice |
-| PUT | `/api/me/email` | `{ on: boolean }`. Turns email notifications on or off for this account |
+| PUT | `/api/me/email` | `{ on: boolean }`. Turns announcement emails on or off for this account |
+| GET | `/api/admin/announcements` | Admin. `{ available, recipients, remainingToday }` |
+| POST | `/api/admin/announcements` | Admin. `{ subject, message, test? }` → `{ sent, failed, overLimit }`. Emails the announcement to every player with email on (or only to the admin with `test: true`). Audited |
 
-Important notices (registration confirmed, game scheduled, game starting in 5 minutes, tournament started or cancelled, qualified or knocked out, champion, fair-play and appeal decisions) are also emailed through Brevo's transactional API. Game-started and single-result notices are not, to keep to about two emails per player per round. This needs `BREVO_API_KEY` and `EMAIL_FROM` (a sender verified in Brevo) on the API. `EMAIL_DAILY_LIMIT` (default 280) stops email for the rest of the UTC day before Brevo's free 300; notices still arrive in the site. Test addresses (`.local`, `.test`, `example.com`) are skipped.
+Email is only for announcements an admin writes and sends from the admin page; nothing is emailed automatically. It goes through Brevo's transactional API and needs `BREVO_API_KEY` and `EMAIL_FROM` (a sender verified in Brevo) on the API. `EMAIL_DAILY_LIMIT` (default 280) caps a UTC day under Brevo's free 300; players over the cap are reported so the admin can send again the next day. Test addresses (`.local`, `.test`, `example.com`) are skipped.
 
 ## Rate limits
 

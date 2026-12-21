@@ -1,6 +1,5 @@
 import { eq } from 'drizzle-orm';
 import { schema, type Db } from '@ct/database';
-import type { AppNotification } from '@ct/shared-types';
 
 const { users } = schema;
 
@@ -40,32 +39,6 @@ export function brevoTransport(opts: { apiKey: string; from: string; fromName: s
   };
 }
 
-/**
- * Which in-app notices are also emailed, and their subject lines. Left out on
- * purpose: "game started" (the 5-minute reminder covers it) and single game
- * results (the player was there), so a player gets about two emails a round
- * and the free daily quota goes further.
- */
-const SUBJECTS: [RegExp, string][] = [
-  [/^reg:/, "You're registered"],
-  [/^game:.+:scheduled$/, 'Your next game is scheduled'],
-  [/^game:.+:soon$/, 'Your game starts in a few minutes'],
-  [/^t:.+:started$/, 'Your tournament has started'],
-  [/^t:.+:cancelled$/, 'Tournament cancelled'],
-  [/^t:.+:qualified$/, 'You qualified for the knockout'],
-  [/^t:.+:league_over$/, 'The league is over'],
-  [/^ko:.+:out$/, 'Knockout result'],
-  [/^t:.+:champion$/, 'You won the tournament!'],
-  [/^t:.+:completed$/, 'Tournament finished'],
-  [/^fp:.+:upheld$/, 'Fair-play decision'],
-  [/^appeal:.+:decided$/, 'Your appeal was decided'],
-];
-
-export function subjectFor(key: string | null | undefined): string | null {
-  if (!key) return null;
-  return SUBJECTS.find(([re]) => re.test(key))?.[1] ?? null;
-}
-
 /** Addresses that can't receive mail (test and dev sign-ins): skipped so they don't burn the quota. */
 export function deliverable(email: string) {
   return /^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(email) && !/\.(local|test|invalid|example)$|@example\.(com|org|net)$/i.test(email);
@@ -73,39 +46,38 @@ export function deliverable(email: string) {
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
-export function renderEmail(opts: { username: string; subject: string; message: string; url: string | null; at: string | null; settingsUrl: string }) {
-  const when = opts.at
-    ? new Date(opts.at).toUTCString().replace(' GMT', ' UTC').replace(/:\d\d UTC$/, ' UTC')
-    : null;
-  const text = [
-    `Hi ${opts.username},`,
-    '',
-    opts.message,
-    when ? `When: ${when} (open the site to see it in your time zone)` : '',
-    opts.url ? `Open: ${opts.url}` : '',
-    '',
-    `Don't want these emails? Turn them off under the bell icon on the site: ${opts.settingsUrl}`,
-  ].filter((l, i, a) => l !== '' || a[i - 1] !== '').join('\n');
+/** An announcement email: the admin's own words, a button to the site, and how to opt out. */
+export function renderAnnouncement(opts: { username: string; subject: string; message: string; siteUrl: string }) {
+  const paras = opts.message.trim().split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
+  const text = [`Hi ${opts.username},`, '', opts.message.trim(), '', `Open the site: ${opts.siteUrl}`, '',
+    "Don't want these emails? Open the bell icon on the site and turn off email."].join('\n');
+  const body = paras.map((p) => `<p style="margin:0 0 14px;font-size:16px;line-height:1.5">${esc(p).replace(/\n/g, '<br>')}</p>`).join('\n');
   const html = `<!doctype html><html><body style="margin:0;background:#f6f3ec;font-family:Georgia,serif;color:#1e1b17">
-<div style="max-width:520px;margin:0 auto;padding:28px 20px">
+<div style="max-width:560px;margin:0 auto;padding:28px 20px">
 <p style="font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:#2f6b4f;margin:0 0 18px">Chess Tournament</p>
 <div style="background:#fff;border:1px solid #e3ddd0;border-radius:12px;padding:22px">
-<p style="margin:0 0 12px;font-size:15px">Hi ${esc(opts.username)},</p>
-<p style="margin:0 0 14px;font-size:17px;line-height:1.45">${esc(opts.message)}</p>
-${when ? `<p style="margin:0 0 14px;font-size:14px;color:#5b554b">When: ${esc(when)}<br><span style="font-size:12px">Open the site to see it in your time zone.</span></p>` : ''}
-${opts.url ? `<a href="${esc(opts.url)}" style="display:inline-block;background:#2f6b4f;color:#fff;text-decoration:none;font-family:Arial,sans-serif;font-weight:bold;font-size:14px;padding:10px 18px;border-radius:8px">Open</a>` : ''}
+<p style="margin:0 0 14px;font-size:15px">Hi ${esc(opts.username)},</p>
+${body}
+<a href="${esc(opts.siteUrl)}" style="display:inline-block;margin-top:4px;background:#2f6b4f;color:#fff;text-decoration:none;font-family:Arial,sans-serif;font-weight:bold;font-size:14px;padding:10px 18px;border-radius:8px">Open Chess Tournament</a>
 </div>
-<p style="font-family:Arial,sans-serif;font-size:12px;color:#7a7368;margin:18px 4px 0">You get these because you play on Chess Tournament. To stop them, open the bell icon on the <a href="${esc(opts.settingsUrl)}" style="color:#7a7368">site</a> and turn off email.</p>
+<p style="font-family:Arial,sans-serif;font-size:12px;color:#7a7368;margin:18px 4px 0">You get this because you have an account on Chess Tournament. To stop these emails, open the bell icon on the <a href="${esc(opts.siteUrl)}" style="color:#7a7368">site</a> and turn off email.</p>
 </div></body></html>`;
   return { subject: opts.subject, html, text };
 }
 
+export interface AnnouncementResult {
+  sent: number;
+  failed: number;
+  /** Players left out because the day's email limit was reached. */
+  overLimit: number;
+}
+
 /**
- * Emails a copy of the important in-app notices. Respects each player's
- * choice, skips test addresses, and stops for the day before Brevo's free
- * limit so the quota never runs out mid-tournament without notice in the logs.
+ * Sends admin announcements by email. Nothing here runs on its own: an admin
+ * writes the message and presses send. Players who turned email off and test
+ * addresses are skipped, and a daily cap keeps under Brevo's free 300.
  */
-export class Mailer {
+export class Announcer {
   private db: Db;
   private transport: EmailTransport;
   private siteUrl: string;
@@ -117,35 +89,56 @@ export class Mailer {
   constructor(db: Db, transport: EmailTransport, opts: { siteUrl: string; dailyLimit?: number; now?: () => number }) {
     this.db = db;
     this.transport = transport;
-    this.siteUrl = opts.siteUrl.replace(/\/$/, '');
+    this.siteUrl = opts.siteUrl.replace(/\/$/, '') + '/';
     this.dailyLimit = opts.dailyLimit ?? 280;
     this.now = opts.now ?? Date.now;
   }
 
-  /** Returns true when an email went out. */
-  async notify(userId: string, n: AppNotification, key: string | null | undefined): Promise<boolean> {
-    const subject = subjectFor(key);
-    if (!subject) return false;
-    const [u] = await this.db.select({ email: users.email, username: users.username, on: users.emailNotifications })
-      .from(users).where(eq(users.id, userId));
-    if (!u?.on || !deliverable(u.email)) return false;
+  /** How many players would get it right now. */
+  async recipients() {
+    const rows = await this.db.select({ id: users.id, email: users.email, username: users.username })
+      .from(users).where(eq(users.emailNotifications, true));
+    return rows.filter((u) => deliverable(u.email));
+  }
+
+  remainingToday() {
+    this.roll();
+    return Math.max(0, this.dailyLimit - this.sentToday);
+  }
+
+  /** Sends to every opted-in player, or only to `onlyUserId` for a test. */
+  async send(input: { subject: string; message: string; onlyUserId?: string }): Promise<AnnouncementResult> {
+    let list = await this.recipients();
+    if (input.onlyUserId) {
+      const [me] = await this.db.select({ id: users.id, email: users.email, username: users.username }).from(users).where(eq(users.id, input.onlyUserId));
+      list = me && deliverable(me.email) ? [me] : [];
+    }
+    const room = this.remainingToday();
+    const now = list.slice(0, room);
+    const result: AnnouncementResult = { sent: 0, failed: 0, overLimit: list.length - now.length };
+    this.sentToday += now.length;
+    // A few at a time: quick for a club-sized list, gentle on the API.
+    for (let i = 0; i < now.length; i += 5) {
+      await Promise.all(now.slice(i, i + 5).map(async (u) => {
+        try {
+          await this.transport({ to: { email: u.email, name: u.username }, ...renderAnnouncement({ username: u.username, subject: input.subject, message: input.message, siteUrl: this.siteUrl }) });
+          result.sent++;
+        } catch (e) {
+          result.failed++;
+          this.sentToday--;
+          console.error('announcement email failed', (e as Error).message);
+        }
+      }));
+    }
+    return result;
+  }
+
+  private roll() {
     const today = new Date(this.now()).toISOString().slice(0, 10);
     if (today !== this.day) {
       this.day = today;
       this.sentToday = 0;
     }
-    if (this.sentToday >= this.dailyLimit) {
-      if (this.sentToday === this.dailyLimit) console.warn(`Email limit of ${this.dailyLimit} reached for ${today} (UTC); the rest stay in-app.`);
-      this.sentToday++;
-      return false;
-    }
-    this.sentToday++;
-    const mail = renderEmail({
-      username: u.username, subject, message: n.message, at: n.at,
-      url: n.link ? `${this.siteUrl}${n.link}` : this.siteUrl, settingsUrl: this.siteUrl,
-    });
-    await this.transport({ to: { email: u.email, name: u.username }, ...mail });
-    return true;
   }
 }
 

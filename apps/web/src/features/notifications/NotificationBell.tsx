@@ -155,7 +155,7 @@ export function NotificationBell() {
 
 type EmailState = { available: boolean; on: boolean; email: string | null };
 
-/** Email notifications on or off for this account (shown only when the server can send email). */
+/** Announcement emails on or off for this account (shown only when the server can send email). */
 function EmailRow({ token }: { token: () => Promise<string | null> }) {
   const [st, setSt] = useState<EmailState | null>(null);
   const [busy, setBusy] = useState(false);
@@ -177,7 +177,7 @@ function EmailRow({ token }: { token: () => Promise<string | null> }) {
   };
   return (
     <div className="border-t border-line px-4 py-3 text-xs text-ink-soft">
-      <p>{st.on ? `Emails about your games go to ${st.email}.` : 'Email notifications are off.'}</p>
+      <p>{st.on ? `Announcements from the organisers are emailed to ${st.email}.` : 'Announcement emails are off.'}</p>
       <button onClick={() => void toggle()} disabled={busy} className={`mt-2 h-9 rounded-lg px-3 text-xs font-semibold disabled:opacity-50 ${st.on ? 'border border-line bg-surface text-ink' : 'bg-accent text-paper'}`}>
         {st.on ? 'Turn off emails' : 'Turn on emails'}
       </button>

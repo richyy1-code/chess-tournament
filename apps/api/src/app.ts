@@ -11,7 +11,8 @@ import { adminRouter } from './modules/admin/admin.routes.ts';
 import { ensureUser } from './modules/users/users.service.ts';
 import { playerStats } from './modules/players/players.service.ts';
 import { listNotifications, markRead } from './modules/notifications/notifier.ts';
-import { emailSettings, setEmailSettings } from './modules/notifications/email.ts';
+import { emailSettings, setEmailSettings, type Announcer } from './modules/notifications/email.ts';
+import { audit } from './modules/audit/audit.ts';
 import { z } from 'zod';
 import { DomainError } from './lib/errors.ts';
 import { optionalUser, requireAdmin, requireUser, type AuthAdapter } from './middleware/auth.ts';
@@ -40,8 +41,8 @@ export interface AppDeps extends HealthDeps {
   devTools?: boolean;
   /** Web Push (when VAPID keys are set). */
   push?: WebPush;
-  /** Whether the server can send email notifications (Brevo configured). */
-  email?: boolean;
+  /** Admin email announcements (Brevo configured). */
+  announcer?: Announcer;
   /** Per-IP request limits (server.ts turns them on; tests that need them pass their own). */
   limits?: LimitOptions;
 }
@@ -90,13 +91,13 @@ export function createApp(deps: AppDeps) {
   });
   // Email notifications: whether the server sends them, and the player's own on/off choice.
   app.get('/api/me/email', signedIn, async (req, res) => {
-    res.json({ available: !!deps.email, ...(await emailSettings(deps.db, req.user!.id)) });
+    res.json({ available: !!deps.announcer, ...(await emailSettings(deps.db, req.user!.id)) });
   });
   app.put('/api/me/email', signedIn, async (req, res, next) => {
     const body = z.object({ on: z.boolean() }).safeParse(req.body ?? {});
     if (!body.success) return next(new DomainError(400, 'invalid', 'Invalid request'));
     await setEmailSettings(deps.db, req.user!.id, body.data.on);
-    res.json({ available: !!deps.email, ...(await emailSettings(deps.db, req.user!.id)) });
+    res.json({ available: !!deps.announcer, ...(await emailSettings(deps.db, req.user!.id)) });
   });
   app.post('/api/me/notifications/read', signedIn, async (req, res, next) => {
     const ids = z.object({ ids: z.array(z.uuid()).max(100).optional() }).safeParse(req.body ?? {});
@@ -120,6 +121,24 @@ export function createApp(deps: AppDeps) {
   app.use('/api/tournaments', playerTournamentsRouter(deps.db, signedIn), publicTournamentsRouter(deps.db, maybeUser));
   app.use('/api/admin/tournaments', signedIn, requireAdmin, adminTournamentsRouter(deps.db, deps.onTournamentChange));
   app.use('/api/admin/fair-play', signedIn, requireAdmin, adminFairPlayRouter(deps.db, deps.hub, deps.onTournamentChange));
+  // Email announcements: an admin writes them and presses send. Nothing is emailed automatically.
+  app.get('/api/admin/announcements', signedIn, requireAdmin, async (_req, res) => {
+    if (!deps.announcer) return res.json({ available: false, recipients: 0, remainingToday: 0 });
+    res.json({ available: true, recipients: (await deps.announcer.recipients()).length, remainingToday: deps.announcer.remainingToday() });
+  });
+  app.post('/api/admin/announcements', signedIn, requireAdmin, async (req, res, next) => {
+    if (!deps.announcer) return next(new DomainError(503, 'email_unavailable', 'Email is not set up on the server (BREVO_API_KEY and EMAIL_FROM)'));
+    const body = z.object({ subject: z.string().trim().min(3).max(120), message: z.string().trim().min(10).max(5000), test: z.boolean().optional() }).safeParse(req.body ?? {});
+    if (!body.success) return next(new DomainError(400, 'invalid', 'Write a subject (3+ characters) and a message (10+ characters)'));
+    try {
+      const { subject, message, test } = body.data;
+      const result = await deps.announcer.send({ subject, message, onlyUserId: test ? req.user!.id : undefined });
+      if (!test) await audit(deps.db, req.user!.id, 'announcement.email', subject, { ...result });
+      res.json(result);
+    } catch (e) {
+      next(e);
+    }
+  });
   app.use('/api/admin', signedIn, requireAdmin, adminRouter());
 
   app.use(notFound);
