@@ -5,7 +5,7 @@ import type { DrawShape } from 'chessground/draw';
 import type { Key } from 'chessground/types';
 import { Game } from '@ct/chess-engine';
 import type { Color, GameReview, GameView, MoveKind, ReviewedMove } from '@ct/shared-types';
-import { ArrowLeft, Check, ChevronFirst, ChevronLast, ChevronLeft, ChevronRight, Cpu, NotebookPen, Save } from 'lucide-react';
+import { ArrowLeft, BookOpen, Check, ChevronFirst, ChevronLast, ChevronLeft, ChevronRight, Cpu, NotebookPen, Save, Star, ThumbsUp } from 'lucide-react';
 import { api, errorText } from '../../lib/api.ts';
 import { btn, btnPrimary, input } from '../../components/ui.ts';
 import { SwapIcon, usePulse, useRubberBand } from '../../components/motion.tsx';
@@ -13,19 +13,40 @@ import { useSession } from '../authentication/auth.tsx';
 import { Board } from './Board.tsx';
 import { Material, materialBalance } from './Material.tsx';
 
-/** Labels in order from best to worst. `explain` is shown under the move. */
-const KIND: Record<MoveKind, { glyph: string; label: string; tone: string; dot: string; explain: string }> = {
-  brilliant: { glyph: '!!', label: 'Brilliant', tone: 'text-teal-700', dot: '#2dd4bf', explain: 'A sound sacrifice: it gives up material and is still one of the best moves.' },
-  great: { glyph: '!', label: 'Great move', tone: 'text-blue-700', dot: '#60a5fa', explain: 'The only good move here. Everything else was clearly worse.' },
-  best: { glyph: '★', label: 'Best move', tone: 'text-emerald-700', dot: '#34d399', explain: "The engine's top choice." },
-  excellent: { glyph: '', label: 'Excellent', tone: 'text-emerald-700', dot: '#6ee7b7', explain: 'Almost as good as the best move.' },
-  good: { glyph: '', label: 'Good move', tone: 'text-ink-soft', dot: '#a1a1aa', explain: 'A reasonable move that gives up a little.' },
-  inaccuracy: { glyph: '?!', label: 'Inaccuracy', tone: 'text-sky-700', dot: '#7dd3fc', explain: 'A better move was available.' },
-  mistake: { glyph: '?', label: 'Mistake', tone: 'text-amber-700', dot: '#fcd34d', explain: 'This noticeably worsened the position.' },
-  miss: { glyph: '✕', label: 'Miss', tone: 'text-orange-700', dot: '#fdba74', explain: "The opponent had just made an error, and this didn't take advantage of it." },
-  blunder: { glyph: '??', label: 'Blunder', tone: 'text-rose-700', dot: '#fb7185', explain: 'A serious error that throws away a large part of the position.' },
+/**
+ * Labels in order from best to worst. `glyph` is the mark in the move list and
+ * on the board badge (an icon where there's no chess glyph), `badge` its colour,
+ * `phrase` finishes "Nf3 …", and `explain` is shown under the move.
+ */
+const KIND: Record<MoveKind, { glyph: string; label: string; phrase: string; tone: string; dot: string; badge: string; explain: string }> = {
+  book: { glyph: '', label: 'Book', phrase: 'is a book move', tone: 'text-[#8a6a3d]', dot: '#c4a174', badge: '#a7834f', explain: 'Known opening theory.' },
+  brilliant: { glyph: '!!', label: 'Brilliant', phrase: 'is brilliant', tone: 'text-teal-700', dot: '#2dd4bf', badge: '#14a89a', explain: 'A sound sacrifice: it gives up material and is still one of the best moves.' },
+  great: { glyph: '!', label: 'Great move', phrase: 'is a great move', tone: 'text-blue-700', dot: '#60a5fa', badge: '#3b7dd8', explain: 'The only good move here. Everything else was clearly worse.' },
+  best: { glyph: '★', label: 'Best move', phrase: 'is best', tone: 'text-emerald-700', dot: '#34d399', badge: '#2e9a5c', explain: "The engine's top choice." },
+  excellent: { glyph: '', label: 'Excellent', phrase: 'is excellent', tone: 'text-emerald-700', dot: '#6ee7b7', badge: '#5bb37a', explain: 'Almost as good as the best move.' },
+  good: { glyph: '', label: 'Good move', phrase: 'is good', tone: 'text-ink-soft', dot: '#a1a1aa', badge: '#8c9a86', explain: 'A reasonable move that gives up a little.' },
+  inaccuracy: { glyph: '?!', label: 'Inaccuracy', phrase: 'is an inaccuracy', tone: 'text-sky-700', dot: '#7dd3fc', badge: '#e0a82e', explain: 'A better move was available.' },
+  mistake: { glyph: '?', label: 'Mistake', phrase: 'is a mistake', tone: 'text-amber-700', dot: '#fcd34d', badge: '#e5782a', explain: 'This noticeably worsened the position.' },
+  miss: { glyph: '✕', label: 'Miss', phrase: 'is a miss', tone: 'text-orange-700', dot: '#fdba74', badge: '#d9573b', explain: "The opponent had just made an error, and this didn't take advantage of it." },
+  blunder: { glyph: '??', label: 'Blunder', phrase: 'is a blunder', tone: 'text-rose-700', dot: '#fb7185', badge: '#c9302c', explain: 'A serious error that throws away a large part of the position.' },
 };
-const GOOD_KINDS: MoveKind[] = ['brilliant', 'great', 'best', 'excellent'];
+
+/** The round mark for a kind of move: its glyph, or an icon where it has none. */
+export function KindBadge({ kind, className = 'size-5' }: { kind: MoveKind; className?: string }) {
+  const k = KIND[kind];
+  const icon = 'size-[62%]';
+  return (
+    <span className={`inline-grid shrink-0 place-items-center rounded-full font-sans font-bold leading-none text-white shadow-[0_1px_2px_rgb(0_0_0/0.35)] ring-2 ring-white/90 ${className}`} style={{ background: k.badge }} aria-hidden>
+      {kind === 'book' ? <BookOpen className={icon} strokeWidth={2.5} />
+        : kind === 'excellent' ? <ThumbsUp className={icon} strokeWidth={2.5} />
+        : kind === 'good' ? <Check className={icon} strokeWidth={3} />
+        : kind === 'best' ? <Star className={icon} fill="currentColor" strokeWidth={0} />
+        : <span className="text-[0.62em] tracking-tighter">{k.glyph}</span>}
+    </span>
+  );
+}
+
+const GOOD_KINDS: MoveKind[] = ['book', 'brilliant', 'great', 'best', 'excellent'];
 
 /** "+1.2", "−0.4", "M3" (mate in 3), "#" (checkmate on the board). White's point of view. */
 export function formatEval(cp: number) {
@@ -87,7 +108,8 @@ export function ReviewPage() {
     let timer: ReturnType<typeof setTimeout>;
     const tick = async () => {
       const status = await load();
-      if (!stop && status === 'pending') timer = setTimeout(tick, 1500);
+      // Keep polling until it's done (a request racing the first ask can still say "none").
+      if (!stop && (status === 'pending' || (status === 'none' && asked.current))) timer = setTimeout(tick, 1500);
     };
     void tick();
     return () => {
@@ -144,7 +166,7 @@ export function ReviewPage() {
       check: at.check ? at.turn : false,
       lastMove: lastUci ? ([lastUci.slice(0, 2), lastUci.slice(2, 4)] as Key[]) : undefined,
       viewOnly: true,
-      highlight: { lastMove: true, check: true },
+      highlight: { lastMove: true, check: true, custom: last ? new Map([[last.uci.slice(2, 4) as Key, `kind-${last.kind}`]]) : undefined },
       animation: { enabled: true, duration: 180 },
       drawable: { enabled: false, visible: true, autoShapes: shapes },
     };
@@ -179,7 +201,10 @@ export function ReviewPage() {
           </div>
           <div className="flex min-w-0 flex-1 flex-col gap-1.5">
             <Material balance={materialBalance(fens[cursor]?.fen ?? view.startingFen)} side={flip ? 'white' : 'black'} className="px-1" />
-            <Board config={config} />
+            <div className="relative">
+              <Board config={config} />
+              {last && <SquareMark key={cursor} uci={last.uci} kind={last.kind} flip={flip} />}
+            </div>
             <Material balance={materialBalance(fens[cursor]?.fen ?? view.startingFen)} side={flip ? 'black' : 'white'} className="px-1" />
           </div>
         </div>
@@ -199,15 +224,16 @@ export function ReviewPage() {
             <div className="card p-4" aria-live="polite">
               {last ? (
                 <>
-                  <p className="text-lg font-semibold">
-                    {moveLabel(last.ply)} {last.san}
-                    <span className={`ml-1 ${KIND[last.kind].tone}`}>{KIND[last.kind].glyph}</span>
-                    <span className="ml-2 font-mono text-sm text-muted">{formatEval(last.after)}</span>
+                  <p className={`flex items-center gap-2 text-lg font-semibold ${KIND[last.kind].tone}`}>
+                    <KindBadge kind={last.kind} className="size-7 text-lg" />
+                    <span>{last.san} {KIND[last.kind].phrase}</span>
+                    <span className="ml-auto font-mono text-sm font-normal text-muted">{formatEval(last.after)}</span>
                   </p>
-                  <p className={`mt-1 text-sm font-medium ${KIND[last.kind].tone}`}>{KIND[last.kind].label}</p>
-                  <p className="mt-0.5 text-sm text-ink-soft">
+                  <p className="mt-1 text-xs text-muted">{moveLabel(last.ply)} {last.san}</p>
+                  <p className="mt-1 text-sm text-ink-soft">
                     {KIND[last.kind].explain}
-                    {!['brilliant', 'great', 'best'].includes(last.kind) && last.bestSan && <> Best was <b className="text-emerald-700">{last.bestSan}</b> ({formatEval(last.before)}).</>}
+                    {last.kind === 'book' && review?.opening && <> <b>{review.opening.name}</b> ({review.opening.eco}).</>}
+                    {!['book', 'brilliant', 'great', 'best'].includes(last.kind) && last.bestSan && <> Best was <b className="text-emerald-700">{last.bestSan}</b> ({formatEval(last.before)}).</>}
                   </p>
                 </>
               ) : (
@@ -250,7 +276,11 @@ function Progress({ review, onRetry }: { review: GameReview | null; onRetry: () 
 
 function Summary({ review, view }: { review: GameReview; view: GameView }) {
   return (
-    <div className="card grid grid-cols-2 divide-x divide-line p-0">
+    <div className="card p-0">
+    {review.opening && (
+      <p className="border-b border-line px-4 py-2.5 text-sm"><BookOpen className="mr-1.5 inline size-4 align-[-3px] text-[#a7834f]" aria-hidden />{review.opening.name} <span className="text-muted">({review.opening.eco})</span></p>
+    )}
+    <div className="grid grid-cols-2 divide-x divide-line">
       {(['white', 'black'] as Color[]).map((c) => {
         const r = review.sides![c];
         return (
@@ -265,7 +295,7 @@ function Summary({ review, view }: { review: GameReview; view: GameView }) {
                 const n = r.counts?.[k] ?? 0;
                 return (
                   <li key={k} className={`flex items-center justify-between gap-2 ${n ? KIND[k].tone : 'text-muted/60'}`}>
-                    <span className="flex items-center gap-1.5"><span className="size-2 rounded-full" style={{ background: KIND[k].dot }} aria-hidden />{KIND[k].label}</span>
+                    <span className="flex items-center gap-1.5"><KindBadge kind={k} className={`size-4 text-[11px] ring-1 ${n ? '' : 'opacity-40'}`} />{KIND[k].label}</span>
                     <span className="tabular-nums">{n}</span>
                   </li>
                 );
@@ -274,6 +304,22 @@ function Summary({ review, view }: { review: GameReview; view: GameView }) {
           </div>
         );
       })}
+    </div>
+    </div>
+  );
+}
+
+/** The badge in the corner of the square the piece moved to (the square itself is tinted by the board). */
+function SquareMark({ uci, kind, flip }: { uci: string; kind: MoveKind; flip: boolean }) {
+  const file = uci.charCodeAt(2) - 97;
+  const rank = Number(uci[3]);
+  const col = flip ? 7 - file : file;
+  const row = flip ? rank - 1 : 8 - rank;
+  return (
+    <div className="pointer-events-none absolute inset-0 z-[3]" aria-hidden>
+      <div className="square-mark absolute" style={{ left: `${(col + 1) * 12.5}%`, top: `${row * 12.5}%`, width: '5.6%', minWidth: 18, translate: '-62% -38%' }}>
+        <KindBadge kind={kind} className="aspect-square w-full text-[clamp(11px,2.6vw,17px)]" />
+      </div>
     </div>
   );
 }
@@ -359,7 +405,8 @@ function MoveList({ san, moves, cursor, notes, onPick }: { san: string[]; moves:
         className={`flex items-center gap-1 rounded-lg px-2 py-1 text-left font-mono text-sm transition hover:bg-ink/[0.06] ${ply === cursor ? 'bg-accent/10 text-ink ring-1 ring-accent/40' : ''}`}
       >
         {san[i]}
-        {m && <span className={KIND[m.kind].tone} title={KIND[m.kind].label}>{m.kind === 'best' ? '' : KIND[m.kind].glyph}</span>}
+        {m && m.kind === 'book' ? <BookOpen className="size-3.5 text-[#a7834f]" aria-label="Book" />
+          : m && <span className={KIND[m.kind].tone} title={KIND[m.kind].label}>{m.kind === 'best' ? '' : KIND[m.kind].glyph}</span>}
         {notes[ply] && <span className="ml-auto size-1.5 rounded-full bg-accent" title="You have a note here" />}
       </button>
     );

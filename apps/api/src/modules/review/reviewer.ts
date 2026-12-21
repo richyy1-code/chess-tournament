@@ -1,6 +1,7 @@
 import { and, asc, eq } from 'drizzle-orm';
 import { schema, type Db } from '@ct/database';
-import { Game, isSacrifice } from '@ct/chess-engine';
+import { Game, isSacrifice, OpeningBook, epd } from '@ct/chess-engine';
+import { OPENINGS } from './openings-data.ts';
 import { reviewGame, type PositionEval } from '@ct/fair-play';
 import type { Color, GameReview } from '@ct/shared-types';
 import { DomainError } from '../../lib/errors.ts';
@@ -9,6 +10,10 @@ import type { Engine } from '../fairplay/engine.ts';
 const { games, moves, gameReviews, gameNotes } = schema;
 const MATE = 10_000;
 const FINISHED = ['completed', 'aborted'];
+
+let openings: OpeningBook | null = null;
+/** Loaded on first use: a few hundred kilobytes of positions. */
+const book = () => (openings ??= new OpeningBook(OPENINGS));
 
 /**
  * Engine reviews of finished games, made when a player asks. Games are
@@ -54,13 +59,20 @@ export class GameReviewer {
     }
     const firstSide: Color = g.startingFen.split(' ')[1] === 'b' ? 'black' : 'white';
     const sacrifices: boolean[] = [];
+    // Book moves: from the first move, for as long as the game stays in known theory.
+    const inBook: boolean[] = [];
+    let theory = epd(g.startingFen) === epd(new Game().fen); // only games from the usual start
+    let opening: { eco: string; name: string } | null = null;
     const walk = new Game(g.startingFen);
     for (const m of list) {
       sacrifices.push(isSacrifice(walk.fen, m.uci));
       walk.moveUci(m.uci);
+      theory = theory && book().has(walk.fen);
+      inBook.push(theory);
+      if (theory) opening = book().name(walk.fen) ?? opening;
     }
-    const r = reviewGame(list, row.evals, firstSide, sacrifices);
-    return { ...base, status: 'ready', progress: row.progress, depth: row.depth, moves: r.moves, sides: r.sides };
+    const r = reviewGame(list, row.evals, firstSide, sacrifices, inBook);
+    return { ...base, status: 'ready', progress: row.progress, depth: row.depth, moves: r.moves, sides: r.sides, opening };
   }
 
   /** Ask for a review. Does nothing if one is ready or on the way. */

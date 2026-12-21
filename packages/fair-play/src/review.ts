@@ -24,8 +24,8 @@ export interface PositionEval {
  * excellent, good, inaccuracy, mistake, miss (failing to punish the
  * opponent's error) and blunder.
  */
-export type MoveKind = 'brilliant' | 'great' | 'best' | 'excellent' | 'good' | 'inaccuracy' | 'mistake' | 'miss' | 'blunder';
-export const MOVE_KINDS: MoveKind[] = ['brilliant', 'great', 'best', 'excellent', 'good', 'inaccuracy', 'mistake', 'miss', 'blunder'];
+export type MoveKind = 'book' | 'brilliant' | 'great' | 'best' | 'excellent' | 'good' | 'inaccuracy' | 'mistake' | 'miss' | 'blunder';
+export const MOVE_KINDS: MoveKind[] = ['book', 'brilliant', 'great', 'best', 'excellent', 'good', 'inaccuracy', 'mistake', 'miss', 'blunder'];
 
 export interface ReviewedMove {
   ply: number; // 1-based
@@ -99,9 +99,10 @@ const moveAccuracy = (drop: number) => Math.max(0, Math.min(100, 103.1668 * Math
 /**
  * `evals[i]` is the position before move i (so there are moves.length + 1).
  * `firstSide` is the side to move in the starting position. `sacrifices[i]`
- * says whether move i gave up material (for brilliant moves).
+ * says whether move i gave up material (for brilliant moves). `book[i]` says
+ * move i is still known opening theory; it's labelled "book" whatever the engine thinks.
  */
-export function reviewGame(moves: { uci: string; san: string }[], evals: PositionEval[], firstSide: Side = 'white', sacrifices: boolean[] = []) {
+export function reviewGame(moves: { uci: string; san: string }[], evals: PositionEval[], firstSide: Side = 'white', sacrifices: boolean[] = [], book: boolean[] = []) {
   if (evals.length !== moves.length + 1) throw new Error('need one evaluation per position');
   const sideAt = (i: number): Side => ((i % 2 === 0) === (firstSide === 'white') ? 'white' : 'black');
   const white = (i: number) => (sideAt(i) === 'white' ? evals[i].score : -evals[i].score);
@@ -121,7 +122,7 @@ export function reviewGame(moves: { uci: string; san: string }[], evals: Positio
     const drop = Math.max(0, beforeWin - afterWin);
     // A forced move (no second choice) is never "great".
     const gapToSecond = e.second ? beforeWin - winPercent(e.second.score) : null;
-    const kind = moveKind(drop, {
+    const kind: MoveKind = book[i] ? 'book' : moveKind(drop, {
       isBest, beforeWin, afterWin, gapToSecond, sacrifice: sacrifices[i] ?? false,
       opponentDrop: i > 0 ? reviewed[i - 1].drop : 0,
     });

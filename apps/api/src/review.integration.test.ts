@@ -78,7 +78,9 @@ describe.skipIf(!url)('game review (integration)', () => {
     const r = (await as('white').get(`/api/games/${gameId}/review`)).body as GameReview;
     expect(r.status).toBe('ready');
     expect(r.moves).toHaveLength(7);
-    expect(r.moves![0]).toMatchObject({ san: 'e4', kind: 'best' });
+    // Known opening theory is labelled "book" until the game leaves it.
+    expect(r.moves!.slice(0, 5).map((m) => m.kind)).toEqual(['book', 'book', 'book', 'book', 'book']);
+    expect(r.opening).toEqual({ eco: 'C23', name: "Bishop's Opening" });
     expect(r.moves![5]).toMatchObject({ san: 'Nf6', kind: 'blunder', bestSan: 'g6' });
     expect(r.moves![6]).toMatchObject({ san: 'Qxf7#', kind: 'best', bestSan: 'Qxf7#' });
     expect(r.sides!.black.blunders).toBe(1);
