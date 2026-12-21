@@ -229,4 +229,22 @@ describe.skipIf(!url)('tournament management (integration)', () => {
     expect(Array.isArray(res.body.tournaments)).toBe(true);
     expect((await request(app!).get('/api/players/nobody_here_xyz')).status).toBe(404);
   });
+  it('shows head to head between the signed-in player and another', async () => {
+    const a = (await as('h2h_a').get('/api/me')).body;
+    const b = (await as('h2h_b').get('/api/me')).body;
+    const tc = { white: 600, black: 600, increment: 0 };
+    const game = (white: string, black: string, result: '1-0' | '0-1' | '1/2-1/2') => ({
+      kind: 'friendly' as const, timeControl: tc, whitePlayerId: white, blackPlayerId: black,
+      status: 'completed' as const, result, termination: 'resignation' as const, whiteMs: 1, blackMs: 1, endedAt: new Date(),
+    });
+    await db.insert(schema.games).values([game(a.id, b.id, '1-0'), game(b.id, a.id, '1-0'), game(b.id, a.id, '1/2-1/2')]);
+    const res = await as('h2h_a').get(`/api/players/${b.username}/h2h`);
+    expect(res.status).toBe(200);
+    expect(res.body.total).toEqual({ wins: 1, draws: 1, losses: 1 });
+    expect(res.body.games).toHaveLength(3);
+    expect(res.body.games.every((g: { opponent: string }) => g.opponent === b.username)).toBe(true);
+    // From the other side, the same games read the other way round.
+    expect((await as('h2h_b').get(`/api/players/${a.username}/h2h`)).body.total).toEqual({ wins: 1, draws: 1, losses: 1 });
+    expect((await request(app!).get(`/api/players/${b.username}/h2h`)).status).toBe(401);
+  });
 });

@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { BrowserRouter, Link, NavLink, Route, Routes, useLocation } from 'react-router';
 import { Gamepad2, ShieldCheck, Swords, Trophy, User } from 'lucide-react';
 import { useSession } from './features/authentication/auth.tsx';
@@ -51,7 +52,7 @@ function TabBar() {
     ...(s.signedIn ? [['/profile', 'Profile', User] as [string, string, typeof Trophy]] : []),
   ];
   return (
-    <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-paper/95 pb-[env(safe-area-inset-bottom)] backdrop-blur sm:hidden">
+    <nav aria-label="Main" className="z-20 shrink-0 border-t border-line bg-paper pb-[env(safe-area-inset-bottom)] sm:hidden">
       <ul className="mx-auto flex max-w-md">
         {tabs.map(([to, label, Icon]) => (
           <li key={to} className="flex-1">
@@ -70,8 +71,12 @@ function TabBar() {
 /** Re-runs the page reveal on every navigation. */
 function Page() {
   const { pathname } = useLocation();
+  // A new page starts at the top (the scroller outlives pages).
+  useEffect(() => {
+    document.getElementById('scroller')?.scrollTo(0, 0);
+  }, [pathname]);
   return (
-    <main key={pathname} className="reveal flex-1 pb-28 sm:pb-16">
+    <main key={pathname} className="reveal flex-1 pb-10 sm:pb-16">
       <Routes>
         <Route path="/" element={<TournamentsPage />} />
         <Route path="/tournaments" element={<TournamentsPage />} />
@@ -96,7 +101,8 @@ export function App() {
   return (
     <BrowserRouter basename={import.meta.env.BASE_URL}>
       <AuthProvider>
-        <header className="sticky top-0 z-20 mb-4 border-b border-line bg-paper/90 pt-[env(safe-area-inset-top)] backdrop-blur sm:mb-6">
+        <div className="flex h-dvh flex-col">
+        <header className="z-20 shrink-0 border-b border-line bg-paper pt-[env(safe-area-inset-top)]">
           <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-2 sm:px-6 sm:py-3">
             <Link to="/" className="flex items-center gap-2.5 font-semibold">
               <span aria-hidden className="grid size-9 place-items-center rounded-full bg-accent pb-0.5 text-2xl leading-none text-paper">♞</span>
@@ -107,9 +113,15 @@ export function App() {
             <AccountMenu />
           </div>
         </header>
+        {/* The page scrolls inside this box, not the whole window. iOS 26 Safari lets fixed
+            bars drift up the screen while the window scrolls; with the window still, the
+            header and tab bar stay put. */}
+        <div id="scroller" className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain pt-4 sm:pt-6">
+          <div className="mx-auto flex min-h-full max-w-6xl flex-col px-3 sm:px-6">
+            <Page />
+          </div>
+        </div>
         <TabBar />
-        <div className="mx-auto flex min-h-[calc(100dvh-5rem)] max-w-6xl flex-col px-3 sm:px-6">
-          <Page />
         </div>
       </AuthProvider>
     </BrowserRouter>

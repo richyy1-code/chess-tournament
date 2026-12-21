@@ -159,7 +159,7 @@ export function TournamentPage() {
         <NextGame t={t} meId={s.me?.id} />
 
         {/* One section at a time instead of one long page. */}
-        <div role="tablist" aria-label="Tournament sections" className="sticky top-[4.5rem] z-10 mt-6 flex gap-1 overflow-x-auto rounded-xl border border-line bg-surface/95 p-1 backdrop-blur">
+        <div role="tablist" aria-label="Tournament sections" className="sticky top-0 z-10 mt-6 flex gap-1 overflow-x-auto rounded-xl border border-line bg-surface/95 p-1 backdrop-blur">
           {tabs.map((x) => (
             <button key={x.id} role="tab" id={`tab-${x.id}`} aria-selected={tab === x.id} aria-controls={`pane-${x.id}`}
               onClick={() => pickTab(x.id)}

@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { Flame, Trophy } from 'lucide-react';
-import type { PlayerStats, WDL } from '@ct/shared-types';
+import type { HeadToHead, PlayerStats, WDL } from '@ct/shared-types';
+import { useSession } from '../authentication/auth.tsx';
 import { api, errorText } from '../../lib/api.ts';
 import { StatusChip } from '../tournaments/StatusChip.tsx';
 import { useTimeFormat } from '../tournaments/time.ts';
@@ -42,6 +43,8 @@ export function PlayerPage() {
           <Tile label="Wins" value={p.total.wins} />
           <Tile label="Win streak" value={p.winStreak} icon={p.winStreak >= 3 ? <Flame className="size-4 text-brass" aria-hidden /> : null} />
         </div>
+
+        <HeadToHeadCard username={p.username} />
 
         <section className="card p-5">
           <h2 className="text-xl">Results</h2>
@@ -97,6 +100,63 @@ export function PlayerPage() {
   );
 }
 
+/** You against this player: the score and your games together. Only when signed in and looking at someone else. */
+function HeadToHeadCard({ username }: { username: string }) {
+  const s = useSession();
+  const fmt = useTimeFormat();
+  const [h, setH] = useState<HeadToHead | null>(null);
+  const mine = s.me?.username?.toLowerCase() === username.toLowerCase();
+  useEffect(() => {
+    setH(null);
+    if (!s.signedIn || mine) return;
+    api<HeadToHead>(`/api/players/${encodeURIComponent(username)}/h2h`, { token: s.token }).then(setH).catch(() => setH(null));
+  }, [username, s.signedIn, s.token, mine]);
+  if (!s.signedIn || mine || !h) return null;
+  const { wins, draws, losses } = h.total;
+  const n = wins + draws + losses;
+  return (
+    <section className="card p-5" aria-label="Head to head">
+      <h2 className="text-xl">Head to head</h2>
+      {n === 0 ? (
+        <p className="mt-3 text-sm text-muted">You haven't played {username} yet.</p>
+      ) : (
+        <>
+          <div className="mt-4 grid grid-cols-[1fr_auto_1fr] items-center gap-3 text-center">
+            <div className="min-w-0">
+              <p className="truncate text-sm text-muted">You</p>
+              <p className="font-display text-4xl font-semibold tabular-nums text-emerald-700">{wins + draws / 2}</p>
+            </div>
+            <p className="text-sm text-muted">{n} {n === 1 ? 'game' : 'games'}</p>
+            <div className="min-w-0">
+              <p className="truncate text-sm text-muted">{username}</p>
+              <p className="font-display text-4xl font-semibold tabular-nums text-rose-700">{losses + draws / 2}</p>
+            </div>
+          </div>
+          <div className="mt-3"><Bar label="" r={h.total} /></div>
+          <ul className="mt-3 divide-y divide-line">
+            {h.games.map((g) => {
+              const o = outcome(g);
+              return (
+                <li key={g.id} className="flex items-center gap-3 py-2.5">
+                  <span className={`grid size-7 shrink-0 place-items-center rounded text-xs font-bold ${OUTCOME_TONE[o]}`} aria-label={{ W: 'Win', D: 'Draw', L: 'Loss' }[o]}>{o}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm">
+                      <span className={`mr-1.5 inline-block size-2.5 rounded-full ring-1 ring-ink/30 ${g.color === 'white' ? 'bg-surface' : 'bg-ink'}`} aria-hidden />
+                      You played {g.color}
+                    </span>
+                    <span className="block truncate text-xs text-muted">{g.tournamentName ?? 'Friendly'}{g.endedAt && ` · ${fmt.date(g.endedAt)}`}</span>
+                  </span>
+                  <Link to={`/games/${g.id}`} className="text-sm text-accent hover:underline">View</Link>
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      )}
+    </section>
+  );
+}
+
 function Tile({ label, value, hint, icon }: { label: string; value: string | number; hint?: string; icon?: React.ReactNode }) {
   return (
     <div className="card p-4" title={hint}>
@@ -111,8 +171,8 @@ function Bar({ label, r }: { label: string; r: WDL }) {
   const pct = (x: number) => (n ? (x / n) * 100 : 0);
   return (
     <div>
-      <p className="text-sm font-medium">{label}</p>
-      <div className="mt-2 flex h-2.5 overflow-hidden rounded-full bg-line" role="img" aria-label={`${r.wins} wins, ${r.draws} draws, ${r.losses} losses`}>
+      {label && <p className="text-sm font-medium">{label}</p>}
+      <div className={`${label ? 'mt-2' : ''} flex h-2.5 overflow-hidden rounded-full bg-line`} role="img" aria-label={`${r.wins} wins, ${r.draws} draws, ${r.losses} losses`}>
         <div className="bg-emerald-600" style={{ width: `${pct(r.wins)}%` }} />
         <div className="bg-ink/25" style={{ width: `${pct(r.draws)}%` }} />
         <div className="bg-rose-700" style={{ width: `${pct(r.losses)}%` }} />
