@@ -281,6 +281,13 @@ export interface PlayerStats {
   }[];
 }
 
+/** GET /api/players/:username/h2h — the signed-in player's record against this player. */
+export interface HeadToHead {
+  /** From the signed-in player's side. */
+  total: WDL;
+  games: PlayerStats['recent'];
+}
+
 // ---------- notifications ----------
 
 export interface AppNotification {

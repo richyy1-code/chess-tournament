@@ -9,7 +9,7 @@ import { healthRouter, type HealthDeps } from './modules/health/health.routes.ts
 import { meRouter } from './modules/users/users.routes.ts';
 import { adminRouter } from './modules/admin/admin.routes.ts';
 import { ensureUser } from './modules/users/users.service.ts';
-import { playerStats } from './modules/players/players.service.ts';
+import { headToHead, playerStats } from './modules/players/players.service.ts';
 import { listNotifications, markRead } from './modules/notifications/notifier.ts';
 import { emailSettings, setEmailSettings, type Announcer } from './modules/notifications/email.ts';
 import { audit } from './modules/audit/audit.ts';
@@ -106,6 +106,13 @@ export function createApp(deps: AppDeps) {
     res.status(204).end();
   });
   app.use('/api/me', signedIn, meRouter(deps.db));
+  app.get('/api/players/:username/h2h', signedIn, async (req, res, next) => {
+    try {
+      res.json(await headToHead(deps.db, req.user!.id, String(req.params.username).slice(0, 40)));
+    } catch (e) {
+      next(e);
+    }
+  });
   app.get('/api/players/:username', async (req, res, next) => {
     try {
       res.json(await playerStats(deps.db, String(req.params.username).slice(0, 40)));
