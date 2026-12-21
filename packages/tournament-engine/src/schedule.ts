@@ -21,9 +21,9 @@ export interface PlanOptions {
   sessionMinutes?: number;
   /** Reserved after each knockout round's third game for Armageddon. */
   tiebreakReserveMinutes?: number;
-  /** Pause between the league and the knockout (qualification, publishing the bracket). Defaults to the round gap. */
+  /** Pause between the league and the knockout (qualification, publishing the bracket). Default 10. */
   breakBeforeKnockoutMinutes?: number;
-  /** Gap between one round and the next (default 10). */
+  /** Gap between one round and the next (default 1). */
   roundGapMinutes?: number;
   /** Gap between games of the same knockout round (default 1). */
   gameGapMinutes?: number;
@@ -34,8 +34,9 @@ const MIN = 60_000;
 /**
  * Lay out a tournament's sessions (spec §4A): one session per league
  * round, then three game sessions and an Armageddon reserve per knockout
- * round. Rounds are separated by the round gap (10 minutes) and games of
- * the same knockout round by the game gap (1 minute), so a game that runs
+ * round. Games are 1 minute apart throughout (league rounds, knockout
+ * games and rounds); the only long break is 10 minutes between the league
+ * and the knockout, so a game that runs
  * to the end of its slot still leaves time to get to the next board.
  *
  * This is the latest each session can start. The runner starts a round
@@ -53,7 +54,7 @@ export function planSessions(o: PlanOptions): PlannedSession[] {
     out.push({ type: 'league', round: r, slot: 1, start: t, end: t + session });
     t += session;
   }
-  if (o.knockoutRounds > 0 && o.leagueRounds > 0) t += (o.breakBeforeKnockoutMinutes ?? o.roundGapMinutes ?? RULES.roundGapMinutes) * MIN;
+  if (o.knockoutRounds > 0 && o.leagueRounds > 0) t += (o.breakBeforeKnockoutMinutes ?? RULES.knockoutBreakMinutes) * MIN;
   for (let r = 1; r <= o.knockoutRounds; r++) {
     if (r > 1) t += roundGap;
     for (let slot = 1; slot <= RULES.knockoutGamesPerMatch; slot++) {

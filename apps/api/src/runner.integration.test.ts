@@ -11,7 +11,7 @@ const url = process.env.DATABASE_URL;
 const { db, pool } = url ? createDb(url) : ({} as ReturnType<typeof createDb>);
 const run = Math.random().toString(36).slice(2, 8);
 const MIN = 60_000;
-const ROUND_GAP = 10 * MIN;
+const ROUND_GAP = MIN;
 const GAME_GAP = MIN;
 
 type G = typeof schema.games.$inferSelect;
@@ -260,7 +260,7 @@ describe.skipIf(!url)('tournament runner (integration): a full tournament with n
     await x.runner.tick();
     expect((await x.tGames()).filter((g) => g.game.status === 'in_progress')).toHaveLength(2);
 
-    // Round 1 runs 5 minutes past round 2's slot: round 2 waits for it, then starts after the 10-minute gap.
+    // Round 1 runs 5 minutes past round 2's slot: round 2 waits for it, then starts a minute later.
     x.clock.now = (await x.sessionStart('league', 2)) + 5 * MIN;
     await x.runner.tick();
     expect((await x.tGames()).filter((g) => g.round.roundNumber === 2 && g.round.type === 'league')).toHaveLength(0);
@@ -392,13 +392,13 @@ describe.skipIf(!url)('tournament runner (integration): a full tournament with n
     x.hub.close();
   });
 
-  it('quick games bring the schedule forward: 10 minutes between rounds, 1 minute between games of a match', async () => {
+  it('quick games bring the schedule forward: 1 minute between games and rounds, 10 minutes before the knockout', async () => {
     const x = await setup('quick');
     x.clock.now = x.start - 30 * MIN;
     await x.runner.tick();
     x.clock.now = x.start;
     await x.runner.tick();
-    // Round 1 is over after 4 minutes: round 2 starts 10 minutes later, not at its planned slot.
+    // Round 1 is over after 4 minutes: round 2 starts a minute later, not at its planned slot.
     const plannedR2 = await x.sessionStart('league', 2);
     const plannedKo = await x.sessionStart('knockout', 1);
     x.clock.now += 4 * MIN;
@@ -420,8 +420,8 @@ describe.skipIf(!url)('tournament runner (integration): a full tournament with n
     // Knockout: 10 minutes after the league's last game.
     const ko = (await x.tGames()).filter((g) => g.round.type === 'knockout');
     expect(ko).toHaveLength(2);
-    expect(ko.every((g) => g.game.scheduledStart!.getTime() === x.clock.now + ROUND_GAP)).toBe(true);
-    x.clock.now += ROUND_GAP;
+    expect(ko.every((g) => g.game.scheduledStart!.getTime() === x.clock.now + KNOCKOUT_BREAK_MS)).toBe(true);
+    x.clock.now += KNOCKOUT_BREAK_MS;
     await x.runner.tick();
     // One match finishes game 1 early: its game 2 starts a minute later, without waiting for the other.
     const [first] = (await x.tGames()).filter((g) => g.game.status === 'in_progress');
@@ -483,23 +483,31 @@ describe.skipIf(!url)('tournament runner (integration): a full tournament with n
     await x.runner.tick();
     // Not while games are being played.
     await expect(bringForward(db, x.admin.id, x.t.id, '', x.clock.now)).rejects.toMatchObject({ status: 409 });
-    x.clock.now += MIN;
-    await x.resignAll();
-    await x.runner.tick();
-    const r2Before = await x.sessionStart('league', 2);
-    const koBefore = await x.sessionStart('knockout', 1);
+    // Play the league out; the knockout then waits out its 10-minute break.
+    for (let r = 0; r < 2; r++) {
+      x.clock.now += MIN;
+      await x.resignAll();
+      await x.runner.tick();
+      if (r === 1) break;
+      const next = (await x.tGames()).filter((g) => g.game.status === 'scheduled');
+      x.clock.now = Math.min(...next.map((g) => g.game.scheduledStart!.getTime()));
+      await x.runner.tick();
+    }
+    expect(await x.status()).toBe('knockout');
+    const g1 = await x.sessionStart('knockout', 1, 1);
+    const g2 = await x.sessionStart('knockout', 1, 2);
     const res = await bringForward(db, x.admin.id, x.t.id, '', x.clock.now);
     const target = x.clock.now + 5 * MIN;
-    expect(await x.sessionStart('league', 2)).toBe(target);
+    expect(await x.sessionStart('knockout', 1, 1)).toBe(target);
     // Later sessions keep their spacing.
-    expect((await x.sessionStart('knockout', 1)) - target).toBe(koBefore - r2Before);
-    expect(res.minutes).toBe(Math.round((r2Before - target) / MIN));
-    const r2 = (await x.tGames()).filter((g) => g.round.type === 'league' && g.round.roundNumber === 2);
-    expect(r2.every((g) => g.game.scheduledStart!.getTime() === target)).toBe(true);
+    expect((await x.sessionStart('knockout', 1, 2)) - target).toBe(g2 - g1);
+    expect(res.minutes).toBe(Math.round((g1 - target) / MIN));
+    const ko = (await x.tGames()).filter((g) => g.round.type === 'knockout');
+    expect(ko.every((g) => g.game.scheduledStart!.getTime() === target)).toBe(true);
     // And the runner starts them at the new time.
     x.clock.now = target;
     await x.runner.tick();
-    expect((await x.tGames()).filter((g) => g.round.roundNumber === 2 && g.game.status === 'in_progress')).toHaveLength(2);
+    expect((await x.tGames()).filter((g) => g.round.type === 'knockout' && g.game.status === 'in_progress')).toHaveLength(2);
     x.hub.close();
   });
 });

@@ -18,7 +18,7 @@ const SYSTEM = 'Automatic (tournament runner)';
 /** A game created after its slot has begun starts this long from now, so players can get to the board. */
 export const LATE_START_LEAD_MS = 3 * 60_000;
 /** The pause between the last league game and the first knockout game (spec: 10-minute break). */
-export const KNOCKOUT_BREAK_MS = RULES.roundGapMinutes * 60_000;
+export const KNOCKOUT_BREAK_MS = RULES.knockoutBreakMinutes * 60_000;
 
 /**
  * Drives every tournament through its lifecycle from the database alone,
@@ -238,14 +238,18 @@ export class TournamentRunner {
       const ko1 = (await this.rounds(t.id, tx)).find((r) => r.type === 'knockout' && r.roundNumber === 1)!;
       // The knockout never starts until every league game is over, and
       // there is always the full break after the last one.
-      await this.createMatchups(tx, t, ko1, firstRoundMatchups(qualifiers));
+      await this.createMatchups(tx, t, ko1, firstRoundMatchups(qualifiers), gapsFor(t).knockoutBreakMs);
     });
   }
 
-  /** A new knockout round: every first game starts the round gap from now (moving the schedule up if it can). */
-  private async createMatchups(tx: Tx, t: T, round: Round, list: { slot: number; playerA: string; playerB: string }[]) {
+  /**
+   * A new knockout round: every first game starts `gap` from now (the
+   * 10-minute break after the league, otherwise the 1-minute round gap),
+   * moving the schedule up if it can.
+   */
+  private async createMatchups(tx: Tx, t: T, round: Round, list: { slot: number; playerA: string; playerB: string }[], gap = gapsFor(t).roundGapMs) {
     const [first] = await tx.select().from(sessions).where(and(eq(sessions.roundId, round.id), eq(sessions.slot, 1)));
-    const start = await this.roundStart(tx, t, first.startsAt, gapsFor(t).roundGapMs);
+    const start = await this.roundStart(tx, t, first.startsAt, gap);
     for (const m of list) {
       const [p] = await tx.insert(pairings).values({ roundId: round.id, boardNumber: m.slot, whitePlayerId: m.playerA, blackPlayerId: m.playerB }).returning();
       await this.createKnockoutGame(tx, t, round, p.id, 1, m.playerA, m.playerB, 'knockout', start);
