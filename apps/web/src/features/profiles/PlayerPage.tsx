@@ -126,7 +126,7 @@ function HeadToHeadCard({ username }: { username: string }) {
               <p className="truncate text-sm text-muted">You</p>
               <p className="font-display text-4xl font-semibold tabular-nums text-emerald-700">{wins + draws / 2}</p>
             </div>
-            <p className="text-sm text-muted tabular-nums">{wins} W · {draws} D · {losses} L</p>
+            <p className="text-sm text-muted">{n} {n === 1 ? 'game' : 'games'}</p>
             <div className="min-w-0">
               <p className="truncate text-sm text-muted">{username}</p>
               <p className="font-display text-4xl font-semibold tabular-nums text-rose-700">{losses + draws / 2}</p>
