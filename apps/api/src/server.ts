@@ -6,6 +6,7 @@ import { corsOrigins, loadEnv } from './env.ts';
 import { createSocketServer, roomFor, type IO } from './sockets/index.ts';
 import { GameHub } from './modules/games/hub.ts';
 import { TournamentRunner } from './modules/runner/runner.ts';
+import { relayoutOpenTournaments } from './modules/tournaments/tournaments.service.ts';
 import { FairPlayAnalyzer } from './modules/fairplay/analyzer.ts';
 import { GameReviewer } from './modules/review/reviewer.ts';
 import { GameChat } from './modules/chat/chat.service.ts';
@@ -102,6 +103,9 @@ io = createSocketServer(http, {
   limits: env.DEV_AUTH ? { perIp: 100_000 } : undefined,
 });
 
+// Tournaments still taking registrations follow the current gaps between rounds and games.
+const retimed = await relayoutOpenTournaments(db).catch((e) => (console.error('relayout failed', e), 0));
+if (retimed) console.log(`re-timed ${retimed} session(s) of tournaments still open for registration`);
 const recovered = await hub.recover();
 if (recovered) console.log(`recovered ${recovered} in-progress game(s)`);
 runner.startLoop();

@@ -28,8 +28,9 @@ describe.skipIf(!url)('game server (integration)', () => {
   let stranger: Awaited<ReturnType<typeof user>>;
   const published: GameView[] = [];
   const hubs: GameHub[] = [];
-  const mkHub = (reconnectMs = 60_000) => {
-    const h = new GameHub(db, { publish: (v) => published.push(v) }, { reconnectMs });
+  /** `null` uses the real window, which follows the time control. */
+  const mkHub = (reconnectMs: number | null = 60_000, now?: () => number) => {
+    const h = new GameHub(db, { publish: (v) => published.push(v) }, { reconnectMs: reconnectMs ?? undefined, now });
     hubs.push(h);
     return h;
   };
@@ -103,6 +104,18 @@ describe.skipIf(!url)('game server (integration)', () => {
     await sleep(1200);
     const [row] = await db.select().from(schema.games).where(eq(schema.games.id, id));
     expect(row).toMatchObject({ status: 'completed', result: '0-1', termination: 'timeout', whiteMs: 0 });
+  });
+
+  it('gives 2 minutes to reconnect in games of 5 minutes or more, 1 minute in faster ones', async () => {
+    const t = Date.now();
+    const hub = mkHub(null, () => t);
+    for (const [seconds, window] of [[600, 120_000], [300, 120_000], [180, 60_000], [60, 60_000]] as const) {
+      const id = await newGame(seconds);
+      await hub.join(id, black.id, false);
+      const v = await hub.start(id);
+      // White never arrived, so their window starts with the game.
+      expect(v.disconnected).toEqual({ color: 'white', deadline: t + window });
+    }
   });
 
   it('gives a disconnected player 60 seconds (shortened here) while their clock runs', async () => {

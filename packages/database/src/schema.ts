@@ -61,6 +61,10 @@ export interface TournamentSettings {
   tiebreakReserveMinutes: number;
   /** Pause between the league and the knockout. */
   breakBeforeKnockoutMinutes: number;
+  /** Gap between rounds, from when the last game of the round ends (default 10). */
+  roundGapMinutes?: number;
+  /** Gap between games of the same knockout match (default 1). */
+  gameGapMinutes?: number;
 }
 
 export const tournaments = pgTable('tournaments', {

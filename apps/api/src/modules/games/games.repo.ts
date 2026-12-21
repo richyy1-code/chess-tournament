@@ -52,7 +52,7 @@ export async function usersByName(db: Db, names: string[]) {
 
 export async function gamesForPlayer(db: Db, userId: string) {
   return db
-    .select({ id: games.id, status: games.status, result: games.result, kind: games.kind, white: w.username, black: b.username, startedAt: games.startedAt })
+    .select({ id: games.id, status: games.status, result: games.result, kind: games.kind, white: w.username, black: b.username, startedAt: games.startedAt, scheduledStart: games.scheduledStart })
     .from(games)
     .innerJoin(w, eq(w.id, games.whitePlayerId))
     .innerJoin(b, eq(b.id, games.blackPlayerId))

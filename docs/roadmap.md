@@ -20,7 +20,7 @@ Each milestone ships a working deliverable and passes its tests before the next 
 | Four participants register | Tournament can begin |
 | Three participants register | Tournament cannot begin |
 | Twenty participants register | Eight qualify |
-| A player disconnects | 60-second reconnection window |
+| A player disconnects | 2-minute reconnection window (1 minute under 5 minutes a side) |
 | A player refreshes the browser | Game state is restored |
 | A game ends early | Players wait for the next session |
 | An illegal move is attempted | Server rejects it |

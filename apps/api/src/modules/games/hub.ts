@@ -3,7 +3,7 @@ import { schema, type Db } from '@ct/database';
 import {
   Game, canStillMate, flagged, msUntilFlag, remaining, startClock, stopClock, switchClock, type ClockState,
 } from '@ct/chess-engine';
-import { RULES, type Color, type GameResult, type GameTermination, type GameView } from '@ct/shared-types';
+import { reconnectSecondsFor, type Color, type GameResult, type GameTermination, type GameView } from '@ct/shared-types';
 import { loadGame, inProgressGameIds, type GameRow } from './games.repo.ts';
 
 const { games, moves } = schema;
@@ -54,13 +54,19 @@ export class GameHub {
   private db: Db;
   private events: HubEvents;
   private now: () => number;
-  private reconnectMs: number;
+  /** Fixed reconnection window (tests); otherwise it follows the game's time control. */
+  private reconnectMs?: number;
 
   constructor(db: Db, events: HubEvents, opts: { now?: () => number; reconnectMs?: number } = {}) {
     this.db = db;
     this.events = events;
     this.now = opts.now ?? Date.now;
-    this.reconnectMs = opts.reconnectMs ?? RULES.reconnectSeconds * 1000;
+    this.reconnectMs = opts.reconnectMs;
+  }
+
+  /** 2 minutes to come back in games of 5 minutes or more, 1 minute in faster ones. */
+  private windowMs(l: Live) {
+    return this.reconnectMs ?? reconnectSecondsFor(l.row.timeControl) * 1000;
   }
 
   /** Run `fn` after every earlier operation on the same game. */
@@ -217,7 +223,7 @@ export class GameHub {
     });
   }
 
-  /** A player's socket went away. The last one starts the 60-second window (spec §4D). */
+  /** A player's socket went away. The last one starts the reconnection window (spec §4D). */
   leave(gameId: string, userId: string | null): Promise<void> {
     return this.serial(gameId, async () => {
       const l = this.live.get(gameId);
@@ -238,10 +244,11 @@ export class GameHub {
 
   private startDisconnect(l: Live, color: Color) {
     if (l.disconnect) return;
-    const deadline = this.now() + this.reconnectMs;
+    const ms = this.windowMs(l);
+    const deadline = this.now() + ms;
     const timer = setTimeout(() => {
       void this.serial(l.row.id, () => this.abandon(l, color)).catch((e) => console.error('abandon failed', e));
-    }, this.reconnectMs);
+    }, ms);
     timer.unref?.();
     l.disconnect = { color, deadline, timer };
   }

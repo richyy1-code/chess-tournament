@@ -164,7 +164,7 @@ export function AdminPage() {
             </div>
           )}
           <p className="text-xs text-muted">
-            {form.minutes}+{form.increment}: each round gets a {sessionMinutesFor({ white: form.minutes * 60, black: form.minutes * 60, increment: form.increment })}-minute slot.
+            {form.minutes}+{form.increment}: each round gets a {sessionMinutesFor({ white: form.minutes * 60, black: form.minutes * 60, increment: form.increment })}-minute slot. Rounds are 10 minutes apart (1 minute between knockout games) and start early when the previous round ends early.
           </p>
         </fieldset>
         <button className={btnPrimary} disabled={busy}>Create draft</button>
