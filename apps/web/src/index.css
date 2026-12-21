@@ -131,8 +131,23 @@ cg-board piece.king::before {
 [data-fallen='white'] cg-board piece.king.white::before,
 [data-fallen='black'] cg-board piece.king.black::before { rotate: 90deg; translate: 0 6%; }
 
+
+/* Review: the square a move landed on, tinted by how good it was; its badge pops in. */
+cg-board square.kind-book, cg-board square.last-move.kind-book { background: rgb(167 131 79 / 0.5); }
+cg-board square.kind-brilliant, cg-board square.last-move.kind-brilliant { background: rgb(20 168 154 / 0.5); }
+cg-board square.kind-great, cg-board square.last-move.kind-great { background: rgb(59 125 216 / 0.5); }
+cg-board square.kind-best, cg-board square.last-move.kind-best { background: rgb(46 154 92 / 0.5); }
+cg-board square.kind-excellent, cg-board square.last-move.kind-excellent { background: rgb(91 179 122 / 0.5); }
+cg-board square.kind-good, cg-board square.last-move.kind-good { background: rgb(140 154 134 / 0.5); }
+cg-board square.kind-inaccuracy, cg-board square.last-move.kind-inaccuracy { background: rgb(224 168 46 / 0.5); }
+cg-board square.kind-mistake, cg-board square.last-move.kind-mistake { background: rgb(229 120 42 / 0.5); }
+cg-board square.kind-miss, cg-board square.last-move.kind-miss { background: rgb(217 87 59 / 0.5); }
+cg-board square.kind-blunder, cg-board square.last-move.kind-blunder { background: rgb(201 48 44 / 0.5); }
+@keyframes square-mark { 0% { scale: 0.3; opacity: 0; } 70% { scale: 1.15; opacity: 1; } 100% { scale: 1; } }
+.square-mark { animation: square-mark 320ms var(--ease-spring) both; }
+
 @media (prefers-reduced-motion: reduce) {
-  .reveal, .stagger > *, .pulse-confirm { animation: none; }
+  .reveal, .stagger > *, .pulse-confirm, .square-mark { animation: none; }
   cg-board piece.king::before { transition: none; }
   .swap-icon > * { transition: none; }
   .expand { transition: none; }
