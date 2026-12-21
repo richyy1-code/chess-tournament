@@ -18,8 +18,7 @@ interface LiveGame {
 const label = (g: LiveGame) =>
   g.kind === 'armageddon' ? 'Armageddon' : g.roundType === 'league' ? `Round ${g.roundNumber}` : `Knockout ${g.roundNumber} · game ${g.gameNumber}`;
 
-/** Tournament games being played now. Anyone can watch. Hidden when none. */
-export function LiveGames({ tournamentId }: { tournamentId?: string }) {
+function useLiveList() {
   const [list, setList] = useState<LiveGame[]>([]);
   useEffect(() => {
     let stop = false;
@@ -31,6 +30,18 @@ export function LiveGames({ tournamentId }: { tournamentId?: string }) {
       clearInterval(t);
     };
   }, []);
+  return list;
+}
+
+/** How many of a tournament's games are being played now (for its Live tab). */
+export function useLiveCount(tournamentId?: string) {
+  const list = useLiveList();
+  return list.filter((g) => !tournamentId || g.tournamentId === tournamentId).length;
+}
+
+/** Tournament games being played now. Anyone can watch. Hidden when none. `all` lists every game, not the first 9. */
+export function LiveGames({ tournamentId, all }: { tournamentId?: string; all?: boolean }) {
+  const list = useLiveList();
   const shown = tournamentId ? list.filter((g) => g.tournamentId === tournamentId) : list;
   if (!shown.length) return null;
 
@@ -44,7 +55,7 @@ export function LiveGames({ tournamentId }: { tournamentId?: string }) {
         Live now
       </h2>
       <ul className="stagger mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {shown.slice(0, 9).map((g, i) => (
+        {(all ? shown : shown.slice(0, 9)).map((g, i) => (
           <li key={g.id} style={{ '--i': i } as React.CSSProperties}>
             <Link to={`/games/${g.id}`} className="card card-hover flex items-center gap-3 p-4">
               <Radio className="size-5 shrink-0 text-rose-700" aria-hidden />

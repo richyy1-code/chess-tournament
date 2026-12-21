@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { playMoveSound } from '../features/gameplay/sound.ts';
 import type { Config } from 'chessground/config';
 import type { Key } from 'chessground/types';
 import { Board } from '../features/gameplay/Board.tsx';
@@ -14,6 +15,12 @@ export function PlayPage() {
   const g = useLocalGame();
   const [orientation, setOrientation] = useState<'white' | 'black'>('white');
   const movesRef = useRubberBand<HTMLOListElement>();
+  // Move sound when a move is added (not on undo or reset).
+  const count = useRef(g.history.length);
+  useEffect(() => {
+    if (g.history.length > count.current) playMoveSound(g.history.at(-1));
+    count.current = g.history.length;
+  }, [g.history]);
 
   const config = useMemo<Config>(
     () => ({

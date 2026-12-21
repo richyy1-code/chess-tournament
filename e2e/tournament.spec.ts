@@ -45,6 +45,8 @@ test('admin creates a tournament, players register, conflicts are rejected', asy
   await expect(page.getByText('League round 1')).toBeVisible();
   await page.getByRole('button', { name: 'Register' }).click();
   await expect(page.getByText('Registered', { exact: true })).toBeVisible();
+  // Players have their own tab.
+  await page.getByRole('tab', { name: /Players/ }).click();
   await expect(page.getByRole('listitem').filter({ hasText: `player_${run}` })).toBeVisible();
 
   // ...and is turned away from one that overlaps.

@@ -68,6 +68,15 @@ ${body}
   return { subject: opts.subject, html, text };
 }
 
+/** The welcome email's text: why notifications matter and how to turn them on on each device. */
+export const WELCOME_MESSAGE = [
+  "Welcome to Chess Tournament! Tournament games start at set times and your clock runs whether you're at the board or not, so turn on notifications to hear when your game starts.",
+  'On a computer (Chrome, Edge, Firefox or Safari): open the site, click the bell at the top, tap "Turn on notifications" and choose Allow when your browser asks.',
+  'On Android: open the site in Chrome, tap the bell, tap "Turn on notifications" and choose Allow.',
+  'On iPhone or iPad: open the site in Safari, tap the Share button, then "Add to Home Screen". Open Chess Tournament from the new icon on your home screen, tap the bell, tap "Turn on notifications" and choose Allow. (Apple only allows notifications from the home screen app.)',
+  'Do this on every device you play on. You can turn them off from the same bell at any time.',
+].join('\n\n');
+
 export interface AnnouncementResult {
   sent: number;
   failed: number;
@@ -158,6 +167,30 @@ export class Announcer {
       await this.transport({ to: { email: u.email, name: u.username }, ...renderAnnouncement({
         username: u.username, subject: `${tournamentName} starts in an hour`, message, siteUrl: this.siteUrl,
         url: n.link ? this.siteUrl + n.link.replace(/^\//, '') : undefined, button: 'Open the tournament',
+      }) });
+      return true;
+    } catch (e) {
+      this.sentToday--;
+      throw e;
+    }
+  }
+
+  /**
+   * Sent once to each new player (the notifier's "welcome" notice): how to
+   * get game notifications on their phone or computer.
+   */
+  async welcome(userId: string): Promise<boolean> {
+    const [u] = await this.db.select({ email: users.email, username: users.username, on: users.emailNotifications }).from(users).where(eq(users.id, userId));
+    if (!u?.on || !deliverable(u.email)) return false;
+    if (this.remainingToday() <= 0) {
+      console.warn('Email limit reached: welcome email skipped');
+      return false;
+    }
+    this.sentToday++;
+    try {
+      await this.transport({ to: { email: u.email, name: u.username }, ...renderAnnouncement({
+        username: u.username, subject: 'Welcome to Chess Tournament: turn on game notifications',
+        message: WELCOME_MESSAGE, siteUrl: this.siteUrl, button: 'Open Chess Tournament',
       }) });
       return true;
     } catch (e) {

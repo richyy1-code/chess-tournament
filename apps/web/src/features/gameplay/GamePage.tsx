@@ -1,10 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import type { Config } from 'chessground/config';
 import type { Key } from 'chessground/types';
 import { Game, type Promo } from '@ct/chess-engine';
 import type { GameView } from '@ct/shared-types';
-import { Check, Cpu, Eye, Flag, Handshake } from 'lucide-react';
+import { Check, ChevronFirst, ChevronLast, ChevronLeft, ChevronRight, Cpu, Eye, Flag, Handshake, Volume2, VolumeX } from 'lucide-react';
 import { btn, btnDanger, btnPrimary } from '../../components/ui.ts';
 import { SwapIcon, usePulse, useRubberBand } from '../../components/motion.tsx';
 import { useSession } from '../authentication/auth.tsx';
@@ -15,6 +15,7 @@ import { useGameSocket } from './useGameSocket.ts';
 import { ChatPanel } from './ChatPanel.tsx';
 import { Material, materialBalance } from './Material.tsx';
 import { NextGame } from './NextGame.tsx';
+import { playMoveSound, setSoundOn, soundOn } from './sound.ts';
 
 const TERMINATION: Record<string, string> = {
   checkmate: 'by checkmate', resignation: 'by resignation', timeout: 'on time', stalemate: 'by stalemate',
@@ -58,6 +59,52 @@ export function GamePage() {
     return game;
   }, [g.view]);
 
+  // Looking back through the moves (view only). null = following the live position.
+  const [ply, setPly] = useState<number | null>(null);
+  const [sound, setSound] = useState(soundOn);
+  const history = useMemo(() => {
+    if (!g.view) return [];
+    const game = new Game(g.view.startingFen);
+    const out = [{ fen: game.fen, check: game.inCheck ? game.turn : (false as const) }];
+    for (const m of g.view.moves) {
+      game.moveUci(m);
+      out.push({ fen: game.fen, check: game.inCheck ? game.turn : (false as const) });
+    }
+    return out;
+  }, [g.view]);
+  const total = g.view?.moves.length ?? 0;
+  const shown = ply === null ? total : Math.min(ply, total);
+  const browsing = shown < total;
+  const go = (n: number) => {
+    const next = Math.max(0, Math.min(total, n));
+    if (next !== shown && next > shown) playMoveSound(g.view?.san[next - 1]);
+    setPly(next >= total ? null : next);
+  };
+
+  // A sound for every new move (yours, your opponent's, or the game you're watching).
+  const seen = useRef<number | null>(null);
+  useEffect(() => {
+    if (!g.view) return;
+    if (seen.current !== null && total > seen.current) playMoveSound(g.view.san[total - 1]);
+    seen.current = total;
+  }, [g.view, total]);
+
+  // Arrow keys step through the moves; Home/End jump to the start or the live position.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement;
+      if (el.closest('input, textarea, [contenteditable="true"]')) return;
+      if (e.key === 'ArrowLeft') go(shown - 1);
+      else if (e.key === 'ArrowRight') go(shown + 1);
+      else if (e.key === 'Home') go(0);
+      else if (e.key === 'End') go(total);
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
   const v = g.view;
   const myTurn = !!v && !!g.color && v.status === 'in_progress' && v.clock.active === g.color;
 
@@ -74,6 +121,19 @@ export function GamePage() {
 
   const config = useMemo<Config>(() => {
     if (!v || !local) return {};
+    if (browsing) {
+      // An earlier position, to look at only: nothing can be moved.
+      const at = v.moves[shown - 1];
+      return {
+        fen: history[shown].fen,
+        orientation: g.color ?? 'white',
+        check: history[shown].check,
+        lastMove: at ? ([at.slice(0, 2), at.slice(2, 4)] as Key[]) : undefined,
+        viewOnly: true,
+        highlight: { lastMove: true, check: true },
+        animation: { enabled: true, duration: 120 },
+      };
+    }
     const last = v.moves.at(-1);
     return {
       fen: local.fen,
@@ -103,7 +163,7 @@ export function GamePage() {
     };
     // g.rev: redraw from the server's position after a move that didn't go through.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [v, local, g.color, myTurn, g.rev]);
+  }, [v, local, g.color, myTurn, g.rev, browsing, shown, history]);
 
   if (g.error) {
     return <p className="py-16 text-center text-rose-700">{g.error === 'You are not playing in this game' && !s.signedIn ? 'Sign in to open this game.' : g.error}</p>;
@@ -113,10 +173,10 @@ export function GamePage() {
   const flip = g.color === 'black';
   const top = flip ? 'white' : 'black';
   const bottom = flip ? 'black' : 'white';
-  const rows: string[] = [];
-  for (let i = 0; i < v.san.length; i += 2) rows.push(`${v.san[i]}  ${v.san[i + 1] ?? ''}`);
+  const rows: number[] = [];
+  for (let i = 0; i < v.san.length; i += 2) rows.push(i);
   const meAway = v.disconnected && v.disconnected.color === g.color;
-  const balance = materialBalance(v.fen);
+  const balance = materialBalance(history[shown]?.fen ?? v.fen);
 
   const myOffer = v.drawOffer === g.color || offered;
   const theirOffer = !!g.color && !!v.drawOffer && v.drawOffer !== g.color;
@@ -140,6 +200,25 @@ export function GamePage() {
           )}
         </div>
         <Clock view={v} side={bottom} skew={g.skew} label={v[bottom].username} extra={<Material balance={balance} side={bottom} />} />
+        {/* Look back through the game; it never changes the game itself. */}
+        <div className="flex items-center gap-1.5" aria-label="Move through the game">
+          <button className={`${btn} h-10 w-10 shrink-0 px-0 [&_svg]:shrink-0`} onClick={() => go(0)} disabled={shown === 0} aria-label="First move"><ChevronFirst className="size-4" /></button>
+          <button className={`${btn} h-10 w-10 shrink-0 px-0 [&_svg]:shrink-0`} onClick={() => go(shown - 1)} disabled={shown === 0} aria-label="Previous move"><ChevronLeft className="size-4" /></button>
+          <button className={`${btn} h-10 w-10 shrink-0 px-0 [&_svg]:shrink-0`} onClick={() => go(shown + 1)} disabled={!browsing} aria-label="Next move"><ChevronRight className="size-4" /></button>
+          <button className={`${btn} h-10 w-10 shrink-0 px-0 [&_svg]:shrink-0`} onClick={() => go(total)} disabled={!browsing} aria-label="Latest move"><ChevronLast className="size-4" /></button>
+          {browsing ? (
+            <button className={`${btnPrimary} ml-auto h-10 whitespace-nowrap px-3 text-sm`} onClick={() => go(total)}>
+              {live ? 'Back to live' : 'Final position'}
+            </button>
+          ) : (
+            <span className="ml-auto" />
+          )}
+          <button className={`${btn} h-10 w-10 shrink-0 px-0 [&_svg]:shrink-0`} aria-label={sound ? 'Turn move sounds off' : 'Turn move sounds on'} aria-pressed={sound}
+            onClick={() => { setSoundOn(!sound); setSound(!sound); }}>
+            {sound ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}
+          </button>
+        </div>
+        {browsing && <p role="status" className="-mt-1 text-sm text-muted">Looking at move {shown} of {total}{live ? '. The game carries on; your clock keeps running.' : '.'}</p>}
       </div>
       <aside className="flex w-full max-w-sm flex-col gap-3 lg:w-80">
         <div className="flex items-center gap-2">
@@ -216,7 +295,16 @@ export function GamePage() {
 
         {rows.length > 0 && (
           <ol ref={movesRef} className="card max-h-96 list-decimal overflow-y-auto py-3 pl-10 pr-3 font-mono text-sm marker:text-muted">
-            {rows.map((r, i) => <li key={i} className="whitespace-pre py-0.5">{r}</li>)}
+            {rows.map((i) => (
+              <li key={i} className="py-0.5">
+                {[i, i + 1].filter((k) => k < v.san.length).map((k) => (
+                  <button key={k} onClick={() => go(k + 1)} aria-current={shown === k + 1 ? 'step' : undefined}
+                    className={`mr-2 rounded px-1.5 py-0.5 ${shown === k + 1 ? 'bg-ink text-paper' : 'hover:bg-ink/[0.06]'}`}>
+                    {v.san[k]}
+                  </button>
+                ))}
+              </li>
+            ))}
           </ol>
         )}
         <ChatPanel messages={g.chat} onSend={g.sendChat} color={g.color} live={live} signedIn={s.signedIn} meId={s.me?.id} />

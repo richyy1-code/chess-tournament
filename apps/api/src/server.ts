@@ -61,6 +61,8 @@ const notifier = new Notifier(db, {
     if (announcer && key && /^t:.+:soon$/.test(key)) {
       void announcer.tournamentReminder(userId, n, key.split(':')[1]).catch((e) => console.error('reminder email failed', e));
     }
+    // And a welcome to new players, with how to turn on notifications.
+    if (announcer && key === 'welcome') void announcer.welcome(userId).catch((e) => console.error('welcome email failed', e));
   },
 });
 runner = new TournamentRunner(db, hub);
