@@ -177,7 +177,7 @@ function EmailRow({ token }: { token: () => Promise<string | null> }) {
   };
   return (
     <div className="border-t border-line px-4 py-3 text-xs text-ink-soft">
-      <p>{st.on ? `Announcements and "tournament starts in an hour" reminders are emailed to ${st.email}.` : 'Emails are off.'}</p>
+      <p>{st.on ? `Announcements and "tournament starts in 15 minutes" reminders are emailed to ${st.email}.` : 'Emails are off.'}</p>
       <button onClick={() => void toggle()} disabled={busy} className={`mt-2 h-9 rounded-lg px-3 text-xs font-semibold disabled:opacity-50 ${st.on ? 'border border-line bg-surface text-ink' : 'bg-accent text-paper'}`}>
         {st.on ? 'Turn off emails' : 'Turn on emails'}
       </button>
