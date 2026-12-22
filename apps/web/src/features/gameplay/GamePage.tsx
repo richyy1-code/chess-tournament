@@ -4,7 +4,7 @@ import type { Config } from 'chessground/config';
 import type { Key } from 'chessground/types';
 import { Game, type Promo } from '@ct/chess-engine';
 import type { GameView } from '@ct/shared-types';
-import { Check, ChevronFirst, ChevronLast, ChevronLeft, ChevronRight, Cpu, Eye, Flag, Handshake, Vibrate, VibrateOff } from 'lucide-react';
+import { Check, ChevronFirst, ChevronLast, ChevronLeft, ChevronRight, Cpu, Eye, Flag, Handshake, FlipVertical2, Vibrate, VibrateOff } from 'lucide-react';
 import { btn, btnDanger, btnPrimary } from '../../components/ui.ts';
 import { SwapIcon, usePulse, useRubberBand } from '../../components/motion.tsx';
 import { useSession } from '../authentication/auth.tsx';
@@ -128,6 +128,10 @@ export function GamePage() {
     if (!r.ok) setMoveError(r.message ?? r.error ?? 'Something went wrong');
   };
 
+  // People watching can turn the board round; players always see their own colour at the bottom.
+  const [turned, setTurned] = useState(false);
+  const side: 'white' | 'black' = g.color ?? (turned ? 'black' : 'white');
+
   const config = useMemo<Config>(() => {
     if (!v || !local) return {};
     if (browsing) {
@@ -135,7 +139,7 @@ export function GamePage() {
       const at = v.moves[shown - 1];
       return {
         fen: history[shown].fen,
-        orientation: g.color ?? 'white',
+        orientation: side,
         check: history[shown].check,
         lastMove: at ? ([at.slice(0, 2), at.slice(2, 4)] as Key[]) : undefined,
         viewOnly: true,
@@ -146,7 +150,7 @@ export function GamePage() {
     const last = v.moves.at(-1);
     return {
       fen: local.fen,
-      orientation: g.color ?? 'white',
+      orientation: side,
       turnColor: local.turn,
       check: local.inCheck ? local.turn : false,
       lastMove: last ? ([last.slice(0, 2), last.slice(2, 4)] as Key[]) : undefined,
@@ -172,14 +176,14 @@ export function GamePage() {
     };
     // g.rev: redraw from the server's position after a move that didn't go through.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [v, local, g.color, myTurn, g.rev, browsing, shown, history]);
+  }, [v, local, g.color, myTurn, g.rev, browsing, shown, history, side]);
 
   if (g.error) {
     return <p className="py-16 text-center text-rose-700">{g.error === 'You are not playing in this game' && !s.signedIn ? 'Sign in to open this game.' : g.error}</p>;
   }
   if (!v || !local) return <div className="mx-auto aspect-square w-[min(92vw,600px,calc(100dvh-15rem))] min-w-72 animate-pulse rounded-xl bg-ink/[0.03]" />;
 
-  const flip = g.color === 'black';
+  const flip = side === 'black';
   const top = flip ? 'white' : 'black';
   const bottom = flip ? 'black' : 'white';
   const rows: number[] = [];
@@ -216,6 +220,9 @@ export function GamePage() {
           <button className={`${btn} h-10 w-10 shrink-0 px-0 [&_svg]:shrink-0`} onClick={() => go(shown - 1)} disabled={shown === 0} aria-label="Previous move"><ChevronLeft className="size-4" /></button>
           <button className={`${btn} h-10 w-10 shrink-0 px-0 [&_svg]:shrink-0`} onClick={() => go(shown + 1)} disabled={!browsing} aria-label="Next move"><ChevronRight className="size-4" /></button>
           <button className={`${btn} h-10 w-10 shrink-0 px-0 [&_svg]:shrink-0`} onClick={() => go(total)} disabled={!browsing} aria-label="Latest move"><ChevronLast className="size-4" /></button>
+          {!g.color && (
+            <button className={`${btn} h-10 w-10 shrink-0 px-0 [&_svg]:shrink-0`} onClick={() => setTurned((t) => !t)} aria-label="Flip board" aria-pressed={turned} title="Flip board"><FlipVertical2 className="size-4" /></button>
+          )}
           {browsing ? (
             <button className={`${btnPrimary} ml-auto h-10 whitespace-nowrap px-3 text-sm`} onClick={() => go(total)}>
               {live ? 'Back to live' : 'Final position'}
