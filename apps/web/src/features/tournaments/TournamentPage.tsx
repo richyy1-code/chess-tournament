@@ -106,8 +106,8 @@ export function TournamentPage() {
     ...(hasKo ? [{ id: 'bracket' as const, label: 'Bracket' }] : []),
     ...(t.rounds.some((r) => r.type === 'league' && r.pairings.length) ? [{ id: 'rounds' as const, label: 'League rounds' }] : []),
     { id: 'schedule', label: 'Schedule' },
-    // Only admins get the registered count, so only they see the entry list.
-    ...(t.registered !== null ? [{ id: 'players' as const, label: 'Players', count: t.players.length }] : []),
+    // Before games begin, only admins see who entered; once they begin, everyone does.
+    ...(t.registered !== null || t.players.length ? [{ id: 'players' as const, label: 'Players', count: t.players.length }] : []),
   ];
   const tab: Tab = tabs.some((x) => x.id === chosen) ? chosen! : defaultTab(t.status, hasKo);
 
