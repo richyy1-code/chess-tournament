@@ -65,11 +65,18 @@ describe.skipIf(!url)('tournament management (integration)', () => {
 
     for (const p of ['p1', 'p2', 'p3']) expect((await as(p).post(`/api/tournaments/${id}/registration`)).status).toBe(201);
     expect((await as('p1').post(`/api/tournaments/${id}/registration`)).body.error).toBe('already_registered');
+    // Players learn only that they're in: who else entered, and how many, is for admins.
     const detail = await as('p1').get(`/api/tournaments/${id}`);
-    expect(detail.body).toMatchObject({ registered: 3, isRegistered: true });
-    // The list shows the same count.
+    expect(detail.body).toMatchObject({ registered: null, full: false, isRegistered: true, players: [] });
     const listed = (await as('p1').get('/api/tournaments')).body.find((t: { id: string }) => t.id === id);
-    expect(listed).toMatchObject({ registered: 3, isRegistered: true });
+    expect(listed).toMatchObject({ registered: null, full: false, isRegistered: true });
+    const anon = await request(app!).get(`/api/tournaments/${id}`);
+    expect(anon.body).toMatchObject({ registered: null, players: [] });
+    const adminView = await as('admin').get(`/api/tournaments/${id}`);
+    expect(adminView.body.registered).toBe(3);
+    expect(adminView.body.players.map((p: { username: string }) => p.username)).toHaveLength(3);
+    const adminList = (await as('admin').get('/api/admin/tournaments')).body.find((t: { id: string }) => t.id === id);
+    expect(adminList.registered).toBe(3);
 
     // Three participants: registration closes but the tournament can't begin (spec §9).
     const closed = await as('admin').post(`/api/admin/tournaments/${id}/close`, reason);

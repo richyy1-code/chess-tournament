@@ -23,10 +23,10 @@ export function publicTournamentsRouter(db: Db, optionalUser: RequestHandler): R
   const r = Router();
   r.use(optionalUser);
   r.get('/', async (req, res) => {
-    res.json(await svc.listTournaments(db, { includeDrafts: false, playerId: req.user?.id }));
+    res.json(await svc.listTournaments(db, { includeDrafts: false, playerId: req.user?.id, isAdmin: req.user?.role === 'admin' }));
   });
   r.get('/:id', async (req, res) => {
-    res.json(await svc.getTournament(db, tid(req.params.id), { includeDrafts: req.user?.role === 'admin', playerId: req.user?.id }));
+    res.json(await svc.getTournament(db, tid(req.params.id), { includeDrafts: req.user?.role === 'admin', playerId: req.user?.id, isAdmin: req.user?.role === 'admin' }));
   });
   return r;
 }
@@ -47,7 +47,7 @@ export function playerTournamentsRouter(db: Db, signedIn: RequestHandler): Route
 export function adminTournamentsRouter(db: Db, onChange?: () => void): Router {
   const r = Router();
   r.get('/', async (_req, res) => {
-    res.json(await svc.listTournaments(db, { includeDrafts: true }));
+    res.json(await svc.listTournaments(db, { includeDrafts: true, isAdmin: true }));
   });
   r.post('/', async (req, res) => {
     res.status(201).json(await svc.createTournament(db, req.user!.id, parse(createTournamentSchema, req.body)));

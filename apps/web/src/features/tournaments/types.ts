@@ -9,7 +9,9 @@ export interface TournamentSummary {
   maxParticipants: number;
   leagueRounds: number | null;
   timeControl: TimeControl;
-  registered: number;
+  /** Admins only; null for everyone else. */
+  registered: number | null;
+  full: boolean;
   isRegistered: boolean;
 }
 

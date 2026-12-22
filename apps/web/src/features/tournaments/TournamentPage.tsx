@@ -77,7 +77,7 @@ export function TournamentPage() {
     const before = t;
     const joining = method === 'POST';
     // Respond instantly, then confirm with the server (and roll back on error).
-    setT({ ...t, isRegistered: joining, registered: t.registered + (joining ? 1 : -1) });
+    setT({ ...t, isRegistered: joining, registered: t.registered === null ? null : t.registered + (joining ? 1 : -1) });
     setBusy(true);
     setMsg(null);
     try {
@@ -97,7 +97,7 @@ export function TournamentPage() {
   if (missing) return <p className="py-16 text-center text-muted">Tournament not found.</p>;
   if (!t) return <div className="card h-64 animate-pulse" />;
   const open = t.status === 'registration_open';
-  const full = t.registered >= t.maxParticipants;
+  const full = t.full;
   const schedule = showAll ? t.schedule : t.schedule.slice(0, 8);
   const hasKo = t.rounds.some((r) => r.type === 'knockout' && r.pairings.length);
   const tabs: { id: Tab; label: string; count?: number }[] = [
@@ -106,7 +106,8 @@ export function TournamentPage() {
     ...(hasKo ? [{ id: 'bracket' as const, label: 'Bracket' }] : []),
     ...(t.rounds.some((r) => r.type === 'league' && r.pairings.length) ? [{ id: 'rounds' as const, label: 'League rounds' }] : []),
     { id: 'schedule', label: 'Schedule' },
-    { id: 'players', label: 'Players', count: t.players.length },
+    // Only admins get the registered count, so only they see the entry list.
+    ...(t.registered !== null ? [{ id: 'players' as const, label: 'Players', count: t.players.length }] : []),
   ];
   const tab: Tab = tabs.some((x) => x.id === chosen) ? chosen! : defaultTab(t.status, hasKo);
 
@@ -120,7 +121,7 @@ export function TournamentPage() {
           <dl className="mt-5 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
             <Stat icon={<CalendarClock className="size-3.5" />} label="Starts" value={fmt.dateTime(t.startsAt)} />
             <Stat icon={<Hourglass className="size-3.5" />} label="Entries close" value={fmt.dateTime(t.registrationClosesAt)} />
-            <Stat icon={<Users className="size-3.5" />} label="Players" value={`${t.registered} / ${t.maxParticipants}`} />
+            <Stat icon={<Users className="size-3.5" />} label={t.registered !== null ? 'Players' : 'Max players'} value={t.registered !== null ? `${t.registered} / ${t.maxParticipants}` : `${t.maxParticipants}`} />
             <Stat icon={<Timer className="size-3.5" />} label="Time control" value={formatTimeControl(t.timeControl ?? RULES.standard)} />
           </dl>
 

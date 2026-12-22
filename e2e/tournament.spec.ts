@@ -13,7 +13,8 @@ test.beforeAll(async ({ browser }) => {
   await page.close();
 });
 
-test('admin creates a tournament, players register, conflicts are rejected', async ({ page }) => {
+test('admin creates a tournament, players register, conflicts are rejected', async ({ page, browser }) => {
+  test.setTimeout(60_000);
   await signIn(page, admin);
   await page.reload();
   await page.getByRole('link', { name: 'Admin', exact: true }).click();
@@ -45,9 +46,9 @@ test('admin creates a tournament, players register, conflicts are rejected', asy
   await expect(page.getByText('League round 1')).toBeVisible();
   await page.getByRole('button', { name: 'Register' }).click();
   await expect(page.getByText('Registered', { exact: true })).toBeVisible();
-  // Players have their own tab.
-  await page.getByRole('tab', { name: /Players/ }).click();
-  await expect(page.getByRole('listitem').filter({ hasText: `player_${run}` })).toBeVisible();
+  // Players don't see who else entered, or how many: no Players tab, only the cap.
+  await expect(page.getByRole('tab', { name: /Players/ })).toHaveCount(0);
+  await expect(page.getByText('Max players')).toBeVisible();
 
   // ...and is turned away from one that overlaps.
   await page.getByRole('link', { name: 'Tournaments' }).click();
@@ -58,4 +59,12 @@ test('admin creates a tournament, players register, conflicts are rejected', asy
   // Players can't reach the admin dashboard.
   await page.goto('/admin');
   await expect(page.getByText('Admins only.')).toBeVisible();
+
+  // The admin dashboard lists who registered.
+  const adminPage = await browser.newPage();
+  await signIn(adminPage, admin);
+  await adminPage.getByRole('link', { name: 'Admin', exact: true }).click();
+  const row = adminPage.locator('li', { hasText: `Morning ${run}` }).first();
+  await row.getByRole('button', { name: 'Show 1 registered' }).click();
+  await expect(row.getByRole('link', { name: `player_${run}` })).toBeVisible();
 });

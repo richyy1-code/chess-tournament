@@ -8,7 +8,7 @@ import { AnnouncementForm } from '../features/notifications/AnnouncementForm.tsx
 import { btn, btnDanger, btnPrimary, input, label } from '../components/ui.ts';
 import { StatusChip } from '../features/tournaments/StatusChip.tsx';
 import { useSession } from '../features/authentication/auth.tsx';
-import { type TournamentSummary } from '../features/tournaments/types.ts';
+import { type TournamentDetail, type TournamentSummary } from '../features/tournaments/types.ts';
 import { useTimeFormat } from '../features/tournaments/time.ts';
 
 type Action = 'open' | 'close' | 'cancel' | 'delete' | 'bring-forward';
@@ -184,6 +184,7 @@ export function AdminPage() {
                 <StatusChip status={t.status} />
               </div>
               <p className="mt-1 text-sm text-muted">{t.registered}/{t.maxParticipants} players · {t.timeControl ? `${formatTimeControl(t.timeControl)} · ` : ''}{fmt.dateTime(t.startsAt)}</p>
+              <Registrants id={t.id} count={t.registered ?? 0} />
               {ACTIONS[t.status] && (
                 <div className="mt-3 flex flex-wrap gap-2">
                   {ACTIONS[t.status].map((a) => (
@@ -239,5 +240,29 @@ function NumberInput({ value, onValue, ...props }: { value: number; onValue: (n:
         if (e.target.value !== '' && Number.isFinite(Number(e.target.value))) onValue(Number(e.target.value));
       }}
     />
+  );
+}
+
+/** Who entered a tournament. Only admins see this (players see neither names nor numbers). */
+function Registrants({ id, count }: { id: string; count: number }) {
+  const s = useSession();
+  const [open, setOpen] = useState(false);
+  const [players, setPlayers] = useState<TournamentDetail['players'] | null>(null);
+  useEffect(() => {
+    if (!open || !s.token) return;
+    api<TournamentDetail>(`/api/tournaments/${id}`, { token: s.token }).then((t) => setPlayers(t.players)).catch(() => setPlayers([]));
+  }, [open, id, s.token]);
+  if (!count) return null;
+  return (
+    <div className="mt-2 text-sm">
+      <button type="button" className="text-accent hover:underline" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        {open ? 'Hide players' : `Show ${count} registered`}
+      </button>
+      {open && (players === null ? <p className="mt-2 text-muted">Loading…</p> : (
+        <ol className="mt-2 grid list-decimal gap-x-6 gap-y-1 pl-5 sm:grid-cols-2">
+          {players.map((p) => <li key={p.id}><Link className="hover:underline" to={`/players/${p.username}`}>{p.username}</Link></li>)}
+        </ol>
+      ))}
+    </div>
   );
 }
