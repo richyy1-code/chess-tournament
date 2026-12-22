@@ -429,7 +429,14 @@ export async function withdraw(db: Db, playerId: string, id: string) {
 const outerId = sql.raw('"tournaments"."id"');
 const registeredCount = sql<number>`(select count(*)::int from ${registrations} r where r.tournament_id = ${outerId} and r.status = 'registered')`;
 
-export async function listTournaments(db: Db, opts: { includeDrafts: boolean; playerId?: string }) {
+/** Once games begin, names appear in pairings and standings anyway; before that only admins see who entered. */
+const STARTED = new Set(['league', 'knockout', 'completed', 'suspended']);
+
+/**
+ * Who registered, and how many, is for admins only (Richie, 2026-12-22). Others get
+ * `registered: null` and only learn whether the field is full.
+ */
+export async function listTournaments(db: Db, opts: { includeDrafts: boolean; playerId?: string; isAdmin?: boolean }) {
   const rows = await db
     .select({
       id: tournaments.id, name: tournaments.name, status: tournaments.status,
@@ -444,10 +451,10 @@ export async function listTournaments(db: Db, opts: { includeDrafts: boolean; pl
     .from(tournaments)
     .where(opts.includeDrafts ? undefined : ne(tournaments.status, 'draft'))
     .orderBy(asc(tournaments.startsAt));
-  return rows;
+  return rows.map((r) => ({ ...r, full: r.registered >= r.maxParticipants, registered: opts.isAdmin ? r.registered : null }));
 }
 
-export async function getTournament(db: Db, id: string, opts: { includeDrafts: boolean; playerId?: string }) {
+export async function getTournament(db: Db, id: string, opts: { includeDrafts: boolean; playerId?: string; isAdmin?: boolean }) {
   const [t] = await db.select().from(tournaments).where(eq(tournaments.id, id));
   if (!t || (t.status === 'draft' && !opts.includeDrafts)) throw new DomainError(404, 'not_found', 'Tournament not found');
   const sched = await db
@@ -469,9 +476,11 @@ export async function getTournament(db: Db, id: string, opts: { includeDrafts: b
   return {
     ...t,
     timeControl: t.settings.timeControl,
-    registered: players.length,
+    registered: opts.isAdmin ? players.length : null,
+    full: players.length >= t.maxParticipants,
     isRegistered: !!opts.playerId && players.some((p) => p.id === opts.playerId),
-    players,
+    // Non-admins get names only once the games (which show them anyway) have begun.
+    players: opts.isAdmin || STARTED.has(t.status) ? players : [],
     schedule,
     ...(await progress(db, id)),
   };

@@ -49,14 +49,16 @@ export function TournamentsPage() {
               </div>
               <div className="mt-auto flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-ink-soft">
                 <span className="flex items-center gap-1.5"><CalendarClock className="size-4 text-accent" />{fmt.dateTime(t.startsAt)}</span>
-                <span className="flex items-center gap-1.5"><Users className="size-4 text-accent" />{t.registered}/{t.maxParticipants}</span>
+                <span className="flex items-center gap-1.5"><Users className="size-4 text-accent" />{t.registered !== null ? `${t.registered}/${t.maxParticipants}` : `Up to ${t.maxParticipants}`}</span>
                 {t.timeControl && <span className="flex items-center gap-1.5"><Timer className="size-4 text-accent" />{formatTimeControl(t.timeControl)}</span>}
                 {t.isRegistered && <span className="chip border-emerald-200 bg-emerald-50 text-emerald-700"><Check className="size-3.5" />You're in</span>}
               </div>
-              <div className="h-1.5 overflow-hidden rounded-full bg-ink/[0.06]">
-                <div className="h-full rounded-full bg-accent transition-[width] duration-700"
-                  style={{ width: `${Math.min(100, (t.registered / t.maxParticipants) * 100)}%` }} />
-              </div>
+              {t.registered !== null && (
+                <div className="h-1.5 overflow-hidden rounded-full bg-ink/[0.06]">
+                  <div className="h-full rounded-full bg-accent transition-[width] duration-700"
+                    style={{ width: `${Math.min(100, (t.registered / t.maxParticipants) * 100)}%` }} />
+                </div>
+              )}
             </Link>
           </li>
         ))}
