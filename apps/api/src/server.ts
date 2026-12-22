@@ -57,7 +57,7 @@ const notifier = new Notifier(db, {
   push: (userId, n, key) => {
     io?.to(`user:${userId}`).emit('notify', n);
     void push?.notify(userId, n).catch((e) => console.error('push failed', e));
-    // The only automatic email: a tournament the player is in starts within the hour.
+    // The only automatic email: a tournament the player is in starts in 15 minutes.
     if (announcer && key && /^t:.+:soon$/.test(key)) {
       void announcer.tournamentReminder(userId, n, key.split(':')[1]).catch((e) => console.error('reminder email failed', e));
     }

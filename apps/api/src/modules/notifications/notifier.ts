@@ -7,6 +7,8 @@ const { notifications, games, pairings, tournamentRounds, tournaments, registrat
 const w = alias(users, 'w');
 const b = alias(users, 'b');
 const MIN = 60_000;
+/** How long before a tournament starts its players are reminded (on the site and by email). */
+export const REMINDER_MINUTES = 15;
 
 type Draft = { userId: string; key: string; message: string; link?: string; at?: Date };
 
@@ -64,13 +66,13 @@ export class Notifier {
     }
   }
 
-  /** An hour before a tournament begins, each registered player hears about it (also emailed). */
+  /** 15 minutes before a tournament begins, each registered player hears about it (also emailed). */
   private async startingSoon(now: Date): Promise<Draft[]> {
     const rows = await this.db.select({ id: tournaments.id, name: tournaments.name, startsAt: tournaments.startsAt, playerId: registrations.playerId })
       .from(tournaments).innerJoin(registrations, eq(registrations.tournamentId, tournaments.id))
       .where(and(inArray(tournaments.status, ['registration_open', 'registration_closed']), eq(registrations.status, 'registered'),
-        gt(tournaments.startsAt, now), lte(tournaments.startsAt, new Date(now.getTime() + 60 * MIN))));
-    return rows.map((r) => ({ userId: r.playerId, key: `t:${r.id}:soon`, message: `${r.name} starts within the hour. Be ready a few minutes early.`, link: `/tournaments/${r.id}`, at: r.startsAt }));
+        gt(tournaments.startsAt, now), lte(tournaments.startsAt, new Date(now.getTime() + REMINDER_MINUTES * MIN))));
+    return rows.map((r) => ({ userId: r.playerId, key: `t:${r.id}:soon`, message: `${r.name} starts in ${REMINDER_MINUTES} minutes. Be ready a few minutes early.`, link: `/tournaments/${r.id}`, at: r.startsAt }));
   }
 
   private async games(now: Date, since: Date): Promise<Draft[]> {

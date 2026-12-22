@@ -162,10 +162,10 @@ export class Announcer {
     const tournamentName = t.name;
     this.sentToday++;
     const when = n.at ? formatWhen(n.at, u.zone ?? 'UTC') : null;
-    const message = `${tournamentName} starts ${when ? `at ${when}` : 'within the hour'}. Be on the site a few minutes early: games start on time and your clock runs whether you're there or not.\n\nOpen the tournament page to see your first opponent, and keep the site open (or turn on notifications from the bell) so you don't miss your game.`;
+    const message = `${tournamentName} starts ${when ? `at ${when}` : 'in 15 minutes'}. Be on the site a few minutes early: games start on time and your clock runs whether you're there or not.\n\nOpen the tournament page to see your first opponent, and keep the site open (or turn on notifications from the bell) so you don't miss your game.`;
     try {
       await this.transport({ to: { email: u.email, name: u.username }, ...renderAnnouncement({
-        username: u.username, subject: `${tournamentName} starts in an hour`, message, siteUrl: this.siteUrl,
+        username: u.username, subject: `${tournamentName} starts in 15 minutes`, message, siteUrl: this.siteUrl,
         url: n.link ? this.siteUrl + n.link.replace(/^\//, '') : undefined, button: 'Open the tournament',
       }) });
       return true;

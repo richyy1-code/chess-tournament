@@ -69,7 +69,7 @@ describe.skipIf(!url)('email announcements (integration)', () => {
     expect(small.remainingToday()).toBe(0);
   });
 
-  it('emails registered players once, an hour before their tournament starts, in their time zone', async () => {
+  it('emails registered players once, 15 minutes before their tournament starts, in their time zone', async () => {
     const ids = await Promise.all(['admin', 'p1', 'p2'].map(async (n) => (await as(n).get('/api/me')).body.id as string));
     const [adminId, p1, p2] = ids;
     await db.insert(schema.playerProfiles).values({ userId: p1, timeZone: 'America/New_York' }).onConflictDoUpdate({ target: schema.playerProfiles.userId, set: { timeZone: 'America/New_York' } });
@@ -89,13 +89,16 @@ describe.skipIf(!url)('email announcements (integration)', () => {
 
     await notifier.scan(); // three hours out: nothing yet
     expect(pending).toHaveLength(0);
-    clock = now + 2 * 3600_000 + 5 * 60_000; // 55 minutes before
+    clock = now + 2 * 3600_000 + 30 * 60_000; // 30 minutes before: still too early
+    await notifier.scan();
+    expect(pending).toHaveLength(0);
+    clock = now + 3 * 3600_000 - 12 * 60_000; // 12 minutes before
     await notifier.scan();
     await notifier.scan();
     await Promise.all(pending);
     // p2 turned email off in the first test; p1 gets exactly one.
     expect(got.map((m) => m.to.email.split('@')[0])).toEqual([who('p1')]);
-    expect(got[0].subject).toBe(`Evening Open ${run} starts in an hour`);
+    expect(got[0].subject).toBe(`Evening Open ${run} starts in 15 minutes`);
     expect(got[0].text).toContain(formatWhen(new Date(now + 3 * 3600_000).toISOString(), 'America/New_York'));
     expect(got[0].text).toContain('(America/New York)');
     expect(got[0].text).toContain(`https://site.example/app/tournaments/${t.id}`);
