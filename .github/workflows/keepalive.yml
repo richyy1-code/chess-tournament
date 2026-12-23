@@ -1,7 +1,11 @@
 name: Keep API awake
 
 # Render's free web services sleep after 15 minutes without traffic, which would
-# pause the tournament runner. Ping the health check every 10 minutes.
+# pause the tournament runner (no registration close, no round starts, no
+# reminder emails). GitHub runs scheduled workflows late and drops many of them
+# (in practice every few hours, not every 10 minutes), so each run stays up and
+# pings every 5 minutes for almost 6 hours. A newer run replaces the older one,
+# so there's always one pinging.
 on:
   schedule:
     - cron: '*/10 * * * *'
@@ -9,11 +13,22 @@ on:
 
 permissions: {}
 
+concurrency:
+  group: keepalive
+  cancel-in-progress: true
+
 jobs:
   ping:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 355
     steps:
-      - run: curl -fsS --retry 3 --retry-delay 20 --max-time 90 "$API_URL/api/health"
+      - name: Ping every 5 minutes
         env:
           API_URL: ${{ vars.VITE_API_URL || 'https://chess-api-lrra.onrender.com' }}
+        run: |
+          end=$(( $(date +%s) + 350 * 60 ))
+          while [ "$(date +%s)" -lt "$end" ]; do
+            curl -fsS --retry 3 --retry-delay 20 --max-time 90 "$API_URL/api/health" || echo "::warning::health check failed"
+            echo
+            sleep 300
+          done
