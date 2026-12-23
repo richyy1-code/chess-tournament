@@ -26,7 +26,7 @@ Socket.IO at `/socket.io`. Event types are in `packages/shared-types`.
 | server → client | `server:hello` | `{ time }` on connect |
 | server → client | `game:state` | `GameView` after every change, to everyone in the game's room |
 | client → server | `client:ping` | ack `{ time }` |
-| server → client | `game:chat` | `ChatMessage` to the game's room (spectators' messages go only to other spectators while the game is live) |
+| server → client | `game:chat` | `ChatMessage` to everyone in the game's room, players and spectators |
 | server → client | `notify` | `AppNotification`, to the signed-in user's own room |
 | client → server | `game:join` | `{ gameId }` → ack `{ ok, view, color }`. Anyone for tournament games; friendly games need a player or admin. At most 20 games per connection (`too_many_games`) |
 | client → server | `game:chat` | `{ gameId, text }` → ack `{ ok, message }`. Signed in and joined. Up to 300 characters; 5 per 10 s and 1 per second (`rate_limited`) |
@@ -123,7 +123,7 @@ With `DEV_AUTH=true` (refused when `NODE_ENV=production`), `Authorization: Beare
 | POST | `/api/games/:id/review` | Players and admins: start the review of a finished game (202). Runs once per game |
 | PUT | `/api/games/:id/notes/:ply` | `{ text }` (up to 2000 chars, empty deletes). Private to the caller. Ply 0 is the whole game |
 | GET | `/api/me/games` | The signed-in user's last 50 games |
-| GET | `/api/games/:id/chat` | The chat so far. During play, players don't see spectators' messages |
+| GET | `/api/games/:id/chat` | The chat so far (everyone sees every message) |
 | GET | `/api/admin/games/unsettled` | Admin: tournament games abandoned by both players, in running tournaments |
 | POST | `/api/admin/games/:id/result` | Admin: `{ result }` (`1-0`, `0-1`, `1/2-1/2`). Settles one of those (`409 not_unsettled` otherwise); the tournament carries on |
 | POST | `/api/dev/games` | Only with `DEV_AUTH`: `{ white, black, minutes?, startInMs? }` starts a friendly game now or after a delay (browser tests and the load test) |

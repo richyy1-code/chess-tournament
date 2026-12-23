@@ -7,11 +7,11 @@ import { input } from '../../components/ui.ts';
 const ROLE: Record<ChatRole, { label: string; cls: string }> = {
   white: { label: 'White', cls: 'border-line bg-surface text-ink' },
   black: { label: 'Black', cls: 'border-ink bg-ink text-paper' },
-  spectator: { label: 'Watching', cls: 'border-line bg-paper text-muted' },
+  spectator: { label: 'Spectator', cls: 'border-line bg-paper text-muted' },
   admin: { label: 'Admin', cls: 'border-accent/40 bg-accent/10 text-accent' },
 };
 
-/** Game chat. Players don't see spectators' messages until the game is over. */
+/** Game chat. Players and spectators all see every message; admins review it afterwards. */
 export function ChatPanel({ messages, onSend, color, live, signedIn, meId }: {
   messages: ChatMessage[];
   onSend: (text: string) => Promise<{ ok: boolean; message?: unknown; error?: string }>;
@@ -72,7 +72,7 @@ export function ChatPanel({ messages, onSend, color, live, signedIn, meId }: {
           </div>
           {err && <p role="alert" className="mt-1.5 text-xs text-rose-700">{err}</p>}
           {live && color && <p className="mt-1.5 text-xs text-muted">Spectators' messages show up here after the game, so no one can pass you hints.</p>}
-          {live && !color && <p className="mt-1.5 text-xs text-muted">The players see spectators' messages after the game.</p>}
+          {live && !color && <p className="mt-1.5 text-xs text-muted">The players can see your messages. No hints: admins review game chats.</p>}
         </form>
       ) : (
         <p className="border-t border-line p-3 text-xs text-muted">Sign in to chat.</p>

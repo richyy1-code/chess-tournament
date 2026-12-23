@@ -26,7 +26,7 @@ export function useGameSocket(gameId: string, token: TokenGetter, meId?: string)
   const [chat, setChat] = useState<ChatMessage[]>([]);
   const status = view?.status;
 
-  // Chat history; fetched again when the game ends, since players then see spectators' messages too.
+  // Chat history; fetched again when the game ends, to pick up anything missed.
   useEffect(() => {
     let stop = false;
     api<ChatMessage[]>(`/api/games/${gameId}/chat`, { token })
