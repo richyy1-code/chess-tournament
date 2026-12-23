@@ -1,4 +1,4 @@
-import { and, desc, eq, or } from 'drizzle-orm';
+import { desc, eq } from 'drizzle-orm';
 import { schema, type Db } from '@ct/database';
 import { CHAT_MAX_LENGTH, type ChatMessage, type ChatRole, type Color } from '@ct/shared-types';
 import { GameError } from '../games/hub.ts';
@@ -6,9 +6,9 @@ import { GameError } from '../games/hub.ts';
 const { gameMessages, users } = schema;
 
 /**
- * Chat in a game. Anyone signed in who can watch the game can post.
- * While the game is being played, spectators' messages are kept from the
- * two players so nobody can pass them hints; they see them afterwards.
+ * Chat in a game. Anyone signed in who can watch the game can post, and
+ * everyone in the game, players included, sees every message as it's sent.
+ * Messages are stored, so admins can review them for hints (Richie, 2026-12-23).
  */
 export class GameChat {
   private db: Db;
@@ -25,11 +25,6 @@ export class GameChat {
     return color ?? (isAdmin ? 'admin' : 'spectator');
   }
 
-  /** Spectator and admin messages stay hidden from players during play. */
-  static hiddenFromPlayers(role: ChatRole) {
-    return role === 'spectator' || role === 'admin';
-  }
-
   async post(gameId: string, user: { id: string; username: string }, role: ChatRole, raw: string): Promise<ChatMessage> {
     const text = raw.replace(/\s+/g, ' ').trim();
     if (!text) throw new GameError('invalid', 'Write something first');
@@ -39,14 +34,13 @@ export class GameChat {
     return { id: row.id, gameId, userId: user.id, username: user.username, role, text, at: row.createdAt.toISOString() };
   }
 
-  /** The last `limit` messages, oldest first, as this viewer may see them. */
-  async history(gameId: string, viewer: { color: Color | null; live: boolean }, limit = 100): Promise<ChatMessage[]> {
-    const hide = viewer.color && viewer.live;
+  /** The last `limit` messages, oldest first. */
+  async history(gameId: string, limit = 100): Promise<ChatMessage[]> {
     const rows = await this.db.select({
       id: gameMessages.id, userId: gameMessages.userId, username: users.username, role: gameMessages.role, text: gameMessages.text, at: gameMessages.createdAt,
     }).from(gameMessages)
       .innerJoin(users, eq(users.id, gameMessages.userId))
-      .where(hide ? and(eq(gameMessages.gameId, gameId), or(eq(gameMessages.role, 'white'), eq(gameMessages.role, 'black'))) : eq(gameMessages.gameId, gameId))
+      .where(eq(gameMessages.gameId, gameId))
       .orderBy(desc(gameMessages.createdAt))
       .limit(limit);
     return rows.reverse().map((r) => ({ ...r, gameId, at: r.at.toISOString() }));

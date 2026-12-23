@@ -290,7 +290,7 @@ describe.skipIf(!url)('game server (integration)', () => {
     expect((await liveGames(db, 500)).some((g) => g.id === friendly)).toBe(false);
   });
 
-  it('runs game chat: spectators are kept from the players until the game ends', async () => {
+  it('runs game chat: players and spectators see each other\'s messages during play', async () => {
     const hub = mkHub();
     const chat = new GameChat(db);
     const auth: AuthAdapter = {
@@ -337,16 +337,14 @@ describe.skipIf(!url)('game server (integration)', () => {
     expect(await emit(ss, 'game:chat', { gameId: id, text: 'Play Qh5' })).toMatchObject({ ok: true, message: { role: 'spectator' } });
     await sleep(150);
     expect(sIn.map((m) => m.text)).toEqual(['Good luck!', 'Play Qh5']);
-    expect(wIn.map((m) => m.text)).toEqual(['Good luck!']);
-    // History follows the same rule.
-    expect((await chat.history(id, { color: 'white', live: true })).map((m) => m.text)).toEqual(['Good luck!']);
-    expect((await chat.history(id, { color: null, live: true })).map((m) => m.text)).toEqual(['Good luck!', 'Play Qh5']);
+    expect(wIn.map((m) => m.text)).toEqual(['Good luck!', 'Play Qh5']);
+    expect((await chat.history(id)).map((m) => m.text)).toEqual(['Good luck!', 'Play Qh5']);
     // Too fast.
     expect(await emit(ss, 'game:chat', { gameId: id, text: 'again' })).toMatchObject({ ok: false, error: 'rate_limited' });
 
-    // After the game, players see everything.
+    // The chat stays readable after the game, for admins to review.
     await hub.resign(id, black.id);
-    expect((await chat.history(id, { color: 'white', live: false })).map((m) => m.text)).toEqual(['Good luck!', 'Play Qh5']);
+    expect((await chat.history(id)).map((m) => m.text)).toEqual(['Good luck!', 'Play Qh5']);
 
     [ws, ss, anon].forEach((s) => s.disconnect());
     io.close();

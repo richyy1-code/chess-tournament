@@ -22,8 +22,9 @@ export function gamesRouter(hub: GameHub, chat?: GameChat): Router {
     const id = z.uuid().safeParse(req.params.id);
     if (!id.success || !chat) return next(new DomainError(404, 'not_found', 'Game not found'));
     try {
-      const { view, color } = await hub.snapshot(id.data, req.user?.id ?? null, req.user?.role === 'admin');
-      res.json(await chat.history(id.data, { color, live: view.status === 'in_progress' }));
+      // Only someone allowed to watch the game can read its chat.
+      await hub.snapshot(id.data, req.user?.id ?? null, req.user?.role === 'admin');
+      res.json(await chat.history(id.data));
     } catch (e) {
       next(toDomain(e));
     }

@@ -194,12 +194,10 @@ export function createSocketServer(
         const text = z.string().max(2000).parse(data?.text);
         if (!socket.data.games.has(id)) throw new GameError('not_joined', 'Join the game first');
         const admin = user.role === 'admin';
-        const { view, color } = await hub.snapshot(id, user.id, admin);
+        const { color } = await hub.snapshot(id, user.id, admin);
         const role = GameChat.roleFor(color, admin);
         const message = await deps.chat.post(id, user, role, text);
-        // During play, spectators talk among themselves; players see it afterwards.
-        const target = GameChat.hiddenFromPlayers(role) && view.status === 'in_progress' ? `${room(id)}:spectators` : room(id);
-        io.to(target).emit('game:chat', message);
+        io.to(room(id)).emit('game:chat', message);
         ack({ ok: true, message });
       } catch (e) {
         fail(ack, e instanceof z.ZodError ? new GameError('invalid', 'Invalid message') : e);
